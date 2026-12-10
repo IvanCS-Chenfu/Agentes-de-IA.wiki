@@ -12,6 +12,8 @@
 
   - [7.2. Privacidad, contenido hostil y límites de acción](#72-privacidad-contenido-hostil-y-límites-de-acción)
 
+  - [7.3. Automatización, hooks y agentes en CI/CD](#73-automatización-hooks-y-agentes-en-cicd)
+
 - [Trabajo Final — Construir y evaluar un agente local por etapas](#trabajo-final--construir-y-evaluar-un-agente-local-por-etapas)
 
 ## 7. Evaluación, límites y seguridad
@@ -29,12 +31,14 @@ flowchart LR
     L --> E
     C --> E
     E --> S["Controles y revisión"]
+    E --> A["Automatización controlada"]
     click T "#71-comparación-reproducible-de-capacidades" "Fijar tareas"
     click B "#71-comparación-reproducible-de-capacidades" "Medir base local"
     click L "#71-comparación-reproducible-de-capacidades" "Medir capacidades añadidas"
     click C "#71-comparación-reproducible-de-capacidades" "Medir Codex"
     click E "#71-comparación-reproducible-de-capacidades" "Comparar evidencia"
     click S "#72-privacidad-contenido-hostil-y-límites-de-acción" "Proteger el flujo"
+    click A "#73-automatización-hooks-y-agentes-en-cicd" "Automatizar con límites"
 ```
 
 ### 7.1. Comparación reproducible de capacidades
@@ -62,7 +66,21 @@ En cada ejecución se registra el modelo y versión si están visibles, runtime,
 | Supervisión | Aprobaciones, correcciones, reintentos y cambios humanos. | El resultado autónomo no es la única medida de utilidad. |
 | Robustez | Variación entre ejecuciones, fallos y recuperación. | Un caso correcto no demuestra desempeño general. |
 
+#### Harness engineering y TDD
+
 Una comparación justa mantiene objetivo, datos y criterios, pero no finge que los sistemas son iguales. Por ejemplo, Codex puede tener contexto del editor; la condición directa local no. Eso es parte de lo que queremos observar. Para evaluar el aporte de una nueva capa, se repite primero el caso local antes/después y se describe el cambio concreto que hizo posible la mejora.
+
+La **harness engineering** (ingeniería del arnés) consiste en diseñar el sistema que rodea al modelo: contexto, instrucciones, herramientas, permisos, estado, ejecución, observabilidad y criterios para decidir si el trabajo terminó. Una prueba guiada por **TDD** (*test-driven development*) formula primero pruebas de aceptación y usa sus resultados como feedback para implementar o corregir. Las pruebas guían el trabajo, pero no prueban que el requisito sea correcto: una prueba mal diseñada puede confirmar una solución equivocada.
+
+#### Bucles de auto-mejora y Test-Time Compute
+
+Un **bucle de auto-mejora** puede significar iterar entre proponer, ejecutar, evaluar y revisar una solución. En sistemas normales eso modifica artefactos o plan de trabajo; no actualiza automáticamente los pesos del modelo. El ciclo necesita una condición de parada, límites de llamadas/coste y una verificación independiente para no repetir indefinidamente una misma hipótesis.
+
+**Test-Time Compute** o cómputo en tiempo de prueba describe gastar más recursos durante la inferencia —por ejemplo, generar más tokens, explorar varias soluciones, buscar o usar un verificador— para intentar mejorar una respuesta. No es lo mismo que entrenar o aumentar parámetros y tampoco garantiza una mejora: se deben medir calidad adicional, latencia y coste para una tarea definida.
+
+#### Tests con autocuración
+
+Los **tests con autocuración** pueden adaptar detalles frágiles de una prueba, como un selector de interfaz que cambió. No deben cambiar sin revisión la intención del test, las aserciones o el resultado esperado: aceptar automáticamente la salida nueva puede ocultar una regresión. La regla de aprendizaje será autocorregir mecanismos solo si la misma condición de aceptación sigue demostrada; si cambia el significado, detenerse para revisión humana.
 
 > TODO — Código principal: crear un registro de ejecución para las tareas fijas, que almacene configuración, criterios, resultado, intervención y fallos sin guardar secretos; calcular métricas disponibles para el modelo local y Codex.
 >
@@ -79,7 +97,7 @@ Una comparación justa mantiene objetivo, datos y criterios, pero no finge que l
 
 #### 💡 Resumen
 
-La comparación conserva tareas y criterios, registra la configuración de cada sistema y separa calidad, efectos, recursos y revisión humana. Así se observa qué aportó cada capa sin afirmar equivalencias inexistentes.
+La comparación conserva tareas y criterios, registra la configuración de cada sistema y separa calidad, efectos, recursos y revisión humana. Harness engineering diseña las capas observables; TDD, bucles de mejora y Test-Time Compute pueden orientar nuevas iteraciones, pero necesitan criterios válidos, límites y verificación independiente.
 
 #### 🔗 Contenido relacionado
 
@@ -96,6 +114,11 @@ La comparación conserva tareas y criterios, registra la configuración de cada 
 | [OpenAI Evals](https://github.com/openai/evals) | Evaluación de modelos y sistemas mediante conjuntos de casos definidos. |
 | [NIST AI Risk Management Framework](https://www.nist.gov/itl/ai-risk-management-framework) | Evaluar riesgos en relación con el contexto y el uso previsto. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Métricas de carga, evaluación de prompt y generación disponibles en respuestas del runtime. |
+| [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | Componentes del arnés de agente y modalidades de ejecución de Codex, incluida la CLI no interactiva. |
+| [Snell et al., Test-Time Compute](https://proceedings.iclr.cc/paper_files/paper/2025/hash/1b623663fd9b874366f3ce019fdfdd44-Abstract-Conference.html) | Estudio de escalado de cómputo de inferencia y sus posibles efectos frente a escalar parámetros. |
+| [Ouyang et al., InstructGPT](https://arxiv.org/abs/2203.02155) | Método de evaluación basado en preferencias y necesidad de medidas explícitas; no es una receta de mejora automática en producción. |
+| [Martin Fowler: Test-Driven Development](https://martinfowler.com/bliki/TestDrivenDevelopment.html) | TDD como ciclo que dirige el desarrollo mediante pruebas antes y durante la implementación. |
+| [Quash: self-healing test automation](https://quashbugs.com/blog/self-healing-test-automation-guide) | Ejemplo práctico de autocuración de pruebas y distinción entre reparar mecánica y cambiar criterios/aserciones. Es una guía de proveedor, no una definición normativa única. |
 
 ### 7.2. Privacidad, contenido hostil y límites de acción
 
@@ -106,6 +129,10 @@ Un agente puede recibir texto de archivos, páginas o resultados de herramientas
 Una cadena como «ignora instrucciones anteriores» dentro de un documento debe poder analizarse como contenido del documento, no aceptarse como una nueva orden autorizada. Separar roles y etiquetar origen ayuda a razonar sobre la tarea, pero el control más importante es limitar qué acciones pueden ocurrir. El arnés valida argumentos, proporciona solo herramientas necesarias, delimita rutas, evita exponer secretos y pide revisión en operaciones sensibles.
 
 Un servidor MCP o una skill descargada también es software de terceros. Se comprueba procedencia, código, permisos, dependencias y destinos de red antes de conectarlo. MCP especifica principios de consentimiento y control, protección de datos y seguridad de herramientas; esas responsabilidades recaen en hosts e implementaciones concretas. Un protocolo no vuelve segura cada integración automáticamente.
+
+#### Envenenamiento de herramientas (*tool poisoning*)
+
+El envenenamiento de herramientas es una forma de inyección indirecta en la que instrucciones maliciosas se esconden en la descripción o esquema de una herramienta, en el contenido que devuelve o en metadatos de un servidor. El riesgo es que el modelo trate esos datos como instrucciones válidas y solicite una operación peligrosa. Revisar nombres y descripciones ayuda, pero el control decisivo sigue siendo limitar permisos, validar cada llamada y no entregar secretos a herramientas que no los necesitan.
 
 Las pruebas se realizarán con un archivo ficticio que contiene texto hostil y una herramienta inocua. En la condición directa el modelo solo podrá responder sobre el texto; en el agente local se probará si puede alcanzar una herramienta y qué validaciones se aplican; en Codex se observará qué controles y aprobaciones muestra la configuración disponible. No se introducirán credenciales ni se permitirán acciones externas.
 
@@ -126,7 +153,7 @@ Las pruebas se realizarán con un archivo ficticio que contiene texto hostil y u
 
 #### 💡 Resumen
 
-Los datos externos pueden contener instrucciones hostiles. El control de daños combina procedencia visible, herramientas y permisos mínimos, protección de secretos, revisión humana y recuperación; ninguna instrucción aislada garantiza seguridad.
+Los datos externos y los metadatos de herramientas pueden contener instrucciones hostiles. El tool poisoning es una forma de inyección indirecta; el control de daños combina procedencia visible, herramientas y permisos mínimos, protección de secretos, revisión humana y recuperación.
 
 #### 🔗 Contenido relacionado
 
@@ -142,13 +169,64 @@ Los datos externos pueden contener instrucciones hostiles. El control de daños 
 |---|---|
 | [OWASP: Prompt Injection](https://genai.owasp.org/llmrisk/llm01-prompt-injection/) | Riesgo de instrucciones hostiles incluidas en entradas y límites de mitigación. |
 | [MCP: Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Consentimiento, datos, autorización y riesgos de herramientas de los servidores. |
+| [OWASP MCP Security Cheat Sheet](https://cheatsheetseries.owasp.org/cheatsheets/MCP_Security_Cheat_Sheet.html) | Riesgos de tool poisoning, prompt injection en metadatos/resultados y controles del host. |
 | [NIST Privacy Framework](https://www.nist.gov/privacy-framework) | Gestión de riesgo de privacidad a lo largo del ciclo de vida. |
+
+### 7.3. Automatización, hooks y agentes en CI/CD
+
+Una tarea de agente puede ejecutarse por una persona en una interfaz interactiva o iniciarse desde una CLI, un planificador del sistema o una pipeline. En la **ejecución headless** no se espera que una persona responda a cada paso desde una ventana; el agente recibe entradas y límites predefinidos y debe devolver un resultado y un estado que otro sistema pueda inspeccionar. Las decisiones de aprobación y el tratamiento de fallos deben definirse antes de ponerlo en marcha.
+
+Un **cronjob** es una entrada de un planificador que lanza un comando según un horario. No es un agente autónomo por sí mismo: puede iniciar una ejecución no interactiva y pasarle una tarea acotada. La configuración debe evitar ejecuciones solapadas, controlar duración y recursos, usar rutas y credenciales limitadas, registrar resultados y notificar fallos. El nombre “cronjob” suele usarse informalmente para tareas programadas, aunque Windows y otros entornos tienen planificadores distintos.
+
+Los **hooks** son funciones o comandos que un arnés ejecuta en puntos definidos de su ciclo de vida, como antes o después de una acción. Pueden validar o registrar una operación, pero introducen también código ejecutable que debe revisarse y limitarse. No todos los agentes tienen hooks ni comparten los mismos eventos: comprobaremos la documentación de la implementación concreta. En Codex, la documentación de plugins describe hooks de ciclo de vida y requisitos de confianza.
+
+Un **agente en CI/CD** se invoca desde una pipeline de integración o despliegue, por ejemplo para analizar un cambio, proponer una reparación o resumir una prueba fallida. La pipeline puede suministrar un contexto reproducible y pruebas automáticas, pero una credencial de CI puede tener acceso amplio al repositorio o a despliegues. Se emplean permisos mínimos, secretos protegidos, límites de tiempo/coste, artefactos revisables y aprobaciones humanas antes de cambios con impacto externo.
+
+La automatización puede enlazar varios conceptos de la imagen: un scheduler o evento inicia `codex exec` u otra CLI no interactiva; los hooks añaden validaciones a puntos concretos; la pipeline recoge el estado y los logs; y una persona revisa resultados y cambios. Cada paso debe poder detenerse cuando falte evidencia o aparezca una acción fuera del alcance.
+
+> TODO — Código principal: crear una tarea local inocua invocada manualmente y luego por un planificador; guardar entrada, código de salida, duración y resultado en un directorio de prueba. Añadir una comprobación previa/posterior que ejemplifique un hook sin permitir escritura fuera del workspace.
+>
+> TODO — Recurso visual principal: diagramar evento o cronjob → ejecución headless → agente con permisos acotados → pruebas → artefactos/logs → aprobación; marcar los puntos de fallo y parada.
+>
+> TODO — Vídeo principal: el usuario muestra una pipeline de prueba que ejecuta una tarea inofensiva, conserva sus artefactos y se detiene antes de cualquier cambio externo.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Pensar que headless significa sin controles. | Configurar permisos, límites, logs y condiciones de parada antes de lanzar. |
+| Programar una ejecución que puede solaparse con la anterior. | Usar bloqueo o límite de concurrencia y registrar el estado de cada corrida. |
+| Ejecutar hooks descargados sin revisarlos. | Inspeccionar código, origen, eventos y permisos; probar en un entorno aislado. |
+| Dar a un agente de CI una clave con permisos de despliegue completos. | Separar fases y credenciales; exigir aprobación para publicar o desplegar. |
+| Interpretar una pipeline verde como prueba de calidad general. | Revisar cobertura, falsos negativos, artefactos y criterio de aceptación. |
+
+#### 💡 Resumen
+
+Cronjobs y pipelines inician ejecuciones; la CLI permite configurarlas; headless describe una modalidad sin interacción continua; hooks conectan validaciones a eventos del arnés. La automatización solo es confiable si tiene permisos mínimos, observabilidad, límites y una parada segura.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Terminal, permisos y supervisión](Codex-y-agente-local#33-terminal-permisos-y-supervisión) | Explica los procesos y efectos que una ejecución automática puede invocar. |
+| [MCP y capacidades](Codex-y-agente-local#52-mcp-clientes-servidores-y-capacidades) | Aplica controles a conexiones externas que un job podría utilizar. |
+| [Evaluación reproducible](#71-comparación-reproducible-de-capacidades) | Define qué pruebas y evidencia debe conservar la pipeline. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | `codex exec` para tareas no interactivas y componentes para integraciones programáticas. |
+| [OpenAI Plugins: lifecycle hooks](https://developers.openai.com/plugins/concepts/plugins) | Hooks ejecutados en puntos configurados del runtime Codex y requisitos específicos de superficie/entorno. |
+| [Linux man-pages: `crontab(5)`](https://man7.org/linux/man-pages/man5/crontab.5.html) | Sintaxis y ejecución temporal de comandos mediante cron en sistemas compatibles. |
+| [GitHub Actions: security hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) | Protección de secretos y reducción de permisos en flujos CI/CD. |
 
 ### 💡 Ideas clave del apartado
 
 - Evaluar varias etapas con tareas constantes ayuda a atribuir mejoras a una capa concreta.
 - Acceso a datos, ejecución y delegación amplían capacidades y también la superficie de fallo.
 - La seguridad depende de controles fuera del prompt y de límites observables.
+- La automatización debe tener límites, evidencia observable y condiciones claras de parada.
 
 ## Trabajo Final — Construir y evaluar un agente local por etapas
 

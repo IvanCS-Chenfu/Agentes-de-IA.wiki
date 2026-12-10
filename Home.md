@@ -9,7 +9,7 @@ Esta primera versión desarrolla los dos temas del repositorio. El tema **Uso de
 | Bloque | Tema | Qué aprenderás | Nivel |
 |---|---|---|---|
 | 🧠 Modelos | [Fundamentos y entrenamiento de modelos de IA](Fundamentos-y-entrenamiento-de-modelos-de-IA) | Qué aprende un modelo, cómo funciona un LLM, cómo se entrena y evalúa, qué límites impone el hardware y en qué se diferencian familias de modelos. | Inicial → avanzado |
-| 🛠️ Uso y agentes | [Uso de IA y agentes](Uso-de-IA-y-agentes) | Elegir e instalar una base local, comprender modelo y runtime, y añadir paso a paso contexto, herramientas, skills, MCP y comunicación entre agentes, comparándolo con Codex en VS Code. | Inicial → avanzado |
+| 🛠️ Uso y agentes | [Uso de IA y agentes](Uso-de-IA-y-agentes) | Elegir e instalar una base local; estudiar memoria de inferencia, cuantización, Kimi K3, prompts, tokens, ventana y cachés; construir herramientas y coordinar agentes, comparándolos con Codex en VS Code. | Inicial → avanzado |
 
 ## 🧭 Mapa global de conocimiento
 
@@ -33,8 +33,8 @@ El primer tema explica los modelos y sus límites. El segundo se puede leer de f
 1. [Qué aprende una IA](Fundamentos-y-entrenamiento-de-modelos-de-IA#1-qué-aprende-una-ia) → sigue datos, objetivos y parámetros.
 2. [Anatomía de un LLM](Fundamentos-y-entrenamiento-de-modelos-de-IA#3-anatomía-de-un-llm) → conecta texto, representaciones y generación.
 3. [Elegir e instalar el entorno local](Uso-de-IA-y-agentes#1-elegir-e-instalar-el-entorno-local) → parte del hardware y las tareas.
-4. [Prompts, tokens y contexto](Uso-de-IA-y-agentes#2-prompts-tokens-y-ventana-de-contexto) → distingue la ventana del modelo de la gestión del arnés.
-5. Sigue por [Construir el agente local](Codex-y-agente-local) y [Evaluación y Trabajo Final](Evaluacion-y-automatizacion).
+4. [Prompts, tokens y contexto](Uso-de-IA-y-agentes#2-prompts-tokens-y-ventana-de-contexto) → distingue ventana, compactación, caché de prompts y caché KV.
+5. Sigue por [Construir el agente local](Codex-y-agente-local) y [Evaluación y Trabajo Final](Evaluacion-y-automatizacion), que también cubre automatización y CI/CD.
 
 ## 🗂️ Hojas disponibles
 
@@ -42,9 +42,9 @@ El primer tema explica los modelos y sus límites. El segundo se puede leer de f
 |---|---|---|
 | [Fundamentos y entrenamiento de modelos de IA](Fundamentos-y-entrenamiento-de-modelos-de-IA) | Apartados 1–4: aprendizaje, matemáticas, LLM y entrenamiento. | Inicial → avanzado |
 | [Hardware y familias de modelos](Hardware-y-familias-de-modelos) | Apartados 5–7 y Trabajo Final: recursos locales, modelos especializados, límites y lectura crítica. | Intermedio → avanzado |
-| [Uso de IA y agentes](Uso-de-IA-y-agentes) | Apartados 1–2: hardware y tareas, modelo y runtime, prompts, tokens y ventana de contexto. | Inicial → avanzado |
-| [Construir el agente local](Codex-y-agente-local) | Apartados 3–6: arnés, cambios en el ordenador, instrucciones, skills, herramientas, MCP y coordinación. | Inicial → avanzado |
-| [Evaluación y Trabajo Final](Evaluacion-y-automatizacion) | Apartado 7 y Trabajo Final: comparar el modelo directo, el agente local por etapas y Codex; evaluar riesgos y resultados. | Intermedio → avanzado |
+| [Uso de IA y agentes](Uso-de-IA-y-agentes) | Apartados 1–2: hardware, modelo/runtime, memoria y carga desde disco; prompts, tokens, ventana, compactación y cachés. | Inicial → avanzado |
+| [Construir el agente local](Codex-y-agente-local) | Apartados 3–6: arnés, archivos/terminal, Projects, skills, herramientas, API keys, MCP y comunicación multiagente. | Inicial → avanzado |
+| [Evaluación y Trabajo Final](Evaluacion-y-automatizacion) | Apartado 7 y Trabajo Final: evaluación, seguridad frente a inyección de herramientas y automatización con hooks, cronjobs y CI/CD. | Intermedio → avanzado |
 
 ## 🧪 Prácticas y recursos
 

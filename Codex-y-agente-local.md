@@ -155,6 +155,8 @@ Para cada prueba se debe saber qué proceso se ejecuta, con qué identidad, qué
 
 Las aprobaciones se tratan como decisiones visibles: mostrar comando y propósito antes de permitir una acción sensible; diferenciar lectura, edición, ejecución, red y borrado. Una acción aprobada no se considera correcta por defecto: se verifica la salida y el estado. Codex se observa con la política disponible en la sesión real; no se generaliza desde un único nivel de aprobación.
 
+La **CLI** (*command-line interface*) permite invocar el agente y configurar una tarea desde la terminal. Una ejecución **headless** o no interactiva se inicia sin una persona contestando a cada paso en una interfaz gráfica; no significa que desaparezcan permisos, límites o logs. Por ejemplo, `codex exec` está documentado para tareas no interactivas. Antes de automatizarlo hay que restringir el workspace, la política de aprobación, el tiempo y los recursos, porque un proceso automático puede ejecutar las capacidades que se le hayan concedido.
+
 > TODO — Código principal: añadir al arnés una herramienta de ejecución acotada a comandos inocuos y un registro saneado de argumentos, salida y código de retorno; compararla con la actividad de Codex en un entorno de prueba.
 >
 > TODO — Recurso visual principal: tabla o esquema de capacidades (leer, escribir, ejecutar, red, secretos), alcance de permiso, aprobación y forma de recuperación.
@@ -170,7 +172,7 @@ Las aprobaciones se tratan como decisiones visibles: mostrar comando y propósit
 
 #### 💡 Resumen
 
-Una terminal abre un ámbito de efectos mucho mayor que una respuesta textual. Diseñar permisos mínimos, registrar acciones y verificar el resultado hace posible explicar y controlar su uso.
+La terminal da acceso a procesos; la CLI ofrece una interfaz de invocación y el modo headless permite ejecutar sin diálogo continuo. Ninguna de esas modalidades quita la necesidad de permisos mínimos, registros y verificación.
 
 #### 🔗 Contenido relacionado
 
@@ -184,6 +186,7 @@ Una terminal abre un ámbito de efectos mucho mayor que una respuesta textual. D
 | Fuente | Concepto respaldado |
 |---|---|
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Documenta el flujo de trabajo de Codex dentro del editor y la revisión local de cambios. |
+| [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | Diferencia `codex exec` como integración para trabajos no interactivos y CLI como superficie de ejecución. |
 | [MCP Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Riesgos por exposición de datos y ejecución arbitraria, y la necesidad de control del usuario. |
 
 ### 💡 Ideas clave del apartado
@@ -213,9 +216,17 @@ flowchart LR
 
 Una instrucción persistente describe metas, convenciones o restricciones que interesa aplicar en más de una petición. En un repositorio puede indicar su propósito, estilo, cómo ejecutar validaciones y qué zonas evitar. La instrucción se vuelve efectiva solo si el arnés la descubre y la añade al contexto en el momento oportuno.
 
+#### Proyectos, `/goal` y memoria persistente
+
+La palabra **proyecto** puede referirse al repositorio/workspace y a la configuración que una aplicación asocia a ese trabajo: archivos, instrucciones y herramientas permitidas. Algunos productos también usan “Projects” como nombre de una función propia; su comportamiento depende del producto y no es una capacidad universal del modelo. En esta wiki se usará “contexto de proyecto” para describir la información que el sistema incorpora de forma persistente y se indicará cuándo se habla de una interfaz concreta.
+
 No hay un único mecanismo universal. Codex reconoce `AGENTS.md` como archivo de guía y puede incorporar instrucciones del repositorio; para el arnés local tendremos que programar explícitamente la lectura, precedencia, límites de tamaño y presentación de archivos. Registraremos qué instrucciones recibió cada sistema, en vez de asumir que el nombre de un archivo produce comportamiento por sí mismo.
 
 Las instrucciones también pueden entrar en conflicto o quedar obsoletas. Se mantienen breves, se sitúan en el nivel correcto y se prueban con un caso normal y otro límite. Una regla como «no cambies archivos generados» debe contrastarse observando los cambios, pero la protección de una ruta sensible debe reforzarse con permisos externos y no descansar solo en el texto.
+
+En Codex, `/goal` es una función específica del producto para mantener un objetivo verificable asociado al hilo y permitir continuarlo bajo ciertas condiciones. No es un comando universal de LLM ni equivale a iniciar un bucle sin límites: un Goal debe fijar resultado esperado, evidencia, restricciones y condición de parada. En el arnés local tendremos que implementar explícitamente estado, presupuestos y criterio de finalización si queremos una función parecida.
+
+La **consolidación de memoria** es el nombre que algunos sistemas dan a seleccionar o resumir hechos útiles de interacciones anteriores para conservarlos como memoria persistente. Es distinta de volver a enviar el historial completo, de la compactación temporal del contexto y de actualizar los pesos del modelo. Una memoria puede quedar obsoleta o envenenarse: debe tener origen, alcance, caducidad o revisión cuando afecte a acciones futuras.
 
 > TODO — Código principal: añadir al arnés local una carga trazable de instrucciones del proyecto, comparar con y sin archivo en la misma tarea y registrar el contenido realmente incluido; repetir con Codex y revisar qué guía carga.
 >
@@ -231,7 +242,7 @@ Las instrucciones también pueden entrar en conflicto o quedar obsoletas. Se man
 
 #### 💡 Resumen
 
-Las instrucciones son contexto que la aplicación aporta al modelo; no modifican pesos ni implementan herramientas. El comportamiento depende de cómo y cuándo el arnés las carga.
+Las instrucciones y el contexto de proyecto guían una tarea; un Goal puede mantener un objetivo verificable en el ámbito de un hilo; la memoria consolidada conserva información seleccionada entre interacciones. Son estados/contextos que administra una aplicación: no modifican automáticamente los pesos ni implementan herramientas.
 
 #### 🔗 Contenido relacionado
 
@@ -246,10 +257,12 @@ Las instrucciones son contexto que la aplicación aporta al modelo; no modifican
 |---|---|
 | [Codex: IDE extension](https://developers.openai.com/codex/ide) | Contexto de archivos y selecciones que puede añadirse desde el editor. |
 | [OpenAI Cookbook: workflows with Codex](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) | Uso de instrucciones `AGENTS.md` y contexto de proyecto como parte del flujo Codex; separa guía necesaria de convenciones recomendadas. |
+| [OpenAI Cookbook: Using Goals in Codex](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex) | Alcance del Goal al hilo, condiciones de continuación y finalización basada en evidencia. |
+| [Du et al., Memory for Autonomous LLM Agents](https://arxiv.org/abs/2603.07670) | Revisión de memoria persistente, recuperación y consolidación; un área de investigación con diseños distintos, no una función universal del modelo. |
 
 ### 4.2. Skills: procedimientos reutilizables
 
-Una skill es un paquete de instrucciones y recursos para un procedimiento que puede repetirse. La especificación Agent Skills define una carpeta con un `SKILL.md` obligatorio y recursos opcionales como scripts, referencias o assets. Los metadatos describen el nombre y cuándo usarla. Algunos agentes cargan primero una descripción y solo leen el resto si la tarea resulta pertinente; esa carga progresiva debe comprobarse en la implementación concreta.
+Una skill es un paquete de instrucciones y recursos para un procedimiento que puede repetirse. La especificación Agent Skills define una carpeta con un `SKILL.md` obligatorio y recursos opcionales como scripts, referencias o assets. Los metadatos describen el nombre y cuándo usarla. Algunos agentes cargan primero una descripción y solo leen el resto si la tarea resulta pertinente; ese patrón se llama **progressive disclosure** o descubrimiento/carga progresiva. Reduce el contexto que se necesita incorporar en cada turno, pero depende de que el arnés implemente el descubrimiento y puede fallar si la descripción no permite encontrar la skill correcta.
 
 Una skill no es lo mismo que una herramienta. Puede explicar qué pasos seguir y cómo usar una herramienta disponible, pero no crea el código ejecutable que abre un archivo ni autoriza su uso. Puede incluir scripts auxiliares, pero estos siguen necesitando un entorno que los ejecute. También puede contener instrucciones maliciosas o scripts dañinos; una skill descargada se inspecciona antes de habilitarla.
 
@@ -272,7 +285,7 @@ En el agente local construiremos una forma explícita de descubrir una skill de 
 
 #### 💡 Resumen
 
-Las skills empaquetan procedimientos y recursos; las herramientas ejecutan acciones. El soporte de descubrimiento y carga depende del arnés y debe hacerse visible en la prueba.
+Las skills empaquetan procedimientos y recursos; progressive disclosure describe cargar solo lo que hace falta; las herramientas ejecutan acciones. El descubrimiento y la carga dependen del arnés y deben hacerse visibles en la prueba.
 
 #### 🔗 Contenido relacionado
 
@@ -317,6 +330,8 @@ Una herramienta expone una operación con nombre, descripción, argumentos y res
 
 En una herramienta local podemos empezar por una consulta determinista, como sumar registros de un CSV ficticio o devolver la lista de archivos de un directorio autorizado. El modelo decide si solicita la operación; la aplicación revisa los argumentos, la ejecuta y devuelve un resultado limitado. Al introducir una API remota deben añadirse autenticación, manejo de fallos y control de qué datos abandonan el equipo. Las credenciales se mantienen en el componente ejecutor, no se copian al prompt ni se muestran en logs.
 
+Una **API key** es una credencial que identifica o autoriza peticiones a un servicio. No enseña al modelo una capacidad: el cliente o ejecutor la usa para autenticar la llamada. Se guarda fuera del repositorio y del contexto del modelo —por ejemplo, mediante un gestor de secretos o una variable protegida del entorno—, se limita su alcance y se puede revocar. La respuesta del modelo nunca debe ser el lugar donde se almacena el secreto.
+
 Ollama permite incluir definiciones de herramientas en la petición de chat y puede devolver `tool_calls`. Su API no sustituye la función del arnés: el programa que recibe la llamada decide si está permitida, ejecuta la operación y envía el resultado. En Codex observaremos herramientas disponibles desde su producto, sin asumir que una solicitud visible revela todos sus detalles internos.
 
 > TODO — Código principal: implementar una herramienta local determinista de solo lectura para datos ficticios, con esquema, validación, errores y salida acotada; comparar la solicitud y el resultado en el arnés local y Codex.
@@ -334,7 +349,7 @@ Ollama permite incluir definiciones de herramientas en la petición de chat y pu
 
 #### 💡 Resumen
 
-Una herramienta conecta una solicitud con una función que el programa ejecuta. Esquema, permisos, validación y manejo de errores pertenecen a la integración, no quedan garantizados por el modelo.
+Una herramienta conecta una solicitud con una función que el programa ejecuta. Una API key autentica la solicitud desde el cliente o ejecutor y debe mantenerse fuera del contexto y los logs. Esquema, permisos, validación y manejo de errores pertenecen a la integración, no quedan garantizados por el modelo.
 
 #### 🔗 Contenido relacionado
 
@@ -349,6 +364,7 @@ Una herramienta conecta una solicitud con una función que el programa ejecuta. 
 |---|---|
 | [Ollama: tool calling](https://docs.ollama.com/capabilities/tool-calling) | Esquemas de herramientas, respuesta con llamada y devolución del resultado al modelo. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campo `tools` opcional y estructura de petición/respuesta de chat. |
+| [OpenAI API: API keys and service accounts](https://developers.openai.com/api/docs/guides/api-keys) | Uso de claves como credenciales y obligación de mantenerlas fuera de código, logs y respuestas. |
 
 ### 5.2. MCP: clientes, servidores y capacidades
 
@@ -426,7 +442,11 @@ En un flujo coordinado, una tarea principal se divide en encargos que pueden eje
 
 Los canales de comunicación pueden ser mensajes directos, resultados de tareas o estado compartido. El diseño debe controlar quién conoce qué información, si varios participantes modifican los mismos archivos, cuándo espera el coordinador y qué hace si una respuesta falta o contradice otra. Compartir todo el contexto aumenta costo y puede exponer datos innecesarios; compartir demasiado poco produce respuestas fuera de alcance.
 
+**Subagente**, **agente en segundo plano** y **agente paralelo** describen aspectos relacionados, pero no idénticos. Un subagente es un participante al que otro agente delega una subtarea; “en segundo plano” indica que el trabajo puede continuar sin bloquear la interacción principal; “paralelo” indica concurrencia entre trabajos independientes. Un sistema puede ofrecer una de estas funciones sin las otras. En todas se necesitan tareas delimitadas, contexto mínimo, límites de recursos y revisión del resultado.
+
 Un caso sencillo consiste en pedir a un rol que localice afirmaciones en una colección de notas y a otro que revise si cada afirmación tiene evidencia. La prueba de agente único sirve de referencia. Codex se evaluará según las funciones de delegación que estén disponibles en la experiencia concreta; no asumiremos que la extensión IDE use la misma arquitectura que un ejemplo de Agents API.
+
+La delegación también puede dirigir una tarea al participante que sí dispone del procedimiento o la herramienta necesarios. El coordinador debe comprobar esa capacidad antes de asignar el trabajo y declarar qué contexto, permisos y resultado espera. Una skill no se “transfiere” automáticamente entre agentes: cada entorno debe descubrirla o recibir sus instrucciones, y las herramientas siguen sujetas a los permisos de su propio ejecutor.
 
 > TODO — Código principal: diseñar un pequeño intercambio de mensajes con dos roles (analizar y revisar), tareas delimitadas, esquema de resultado y registro de síntesis; compararlo con la ejecución individual y las funciones de delegación visibles en Codex.
 >
@@ -443,7 +463,7 @@ Un caso sencillo consiste en pedir a un rol que localice afirmaciones en una col
 
 #### 💡 Resumen
 
-La colaboración requiere coordinación programada y contratos claros. Un agente principal debe recoger resultados, manejar errores y verificar la síntesis, no limitarse a concatenar respuestas.
+La colaboración requiere coordinación programada y contratos claros. Subagentes aportan roles, segundo plano describe cuándo puede seguir el trabajo y paralelo cuándo concurren subtareas independientes. Un agente principal recoge resultados, maneja errores y verifica la síntesis.
 
 #### 🔗 Contenido relacionado
 
@@ -458,12 +478,15 @@ La colaboración requiere coordinación programada y contratos claros. Un agente
 |---|---|
 | [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Delegación, contexto independiente, comunicación y síntesis; advierte que coordinación también tiene costo. |
 | [OpenAI Agents: orchestration and handoffs](https://developers.openai.com/api/docs/guides/agents/orchestration) | Distingue delegación con transferencia de control y agentes como herramientas. |
+| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) | Describe subagentes con contexto separado y tareas que pueden ejecutarse en paralelo. |
 
 ### 6.2. Construir una colaboración local y medir su coste
 
 El prototipo local partirá del mismo runtime y modelo elegidos en el apartado 1. Para el aprendizaje, dos roles pueden ser dos instancias del mismo modelo con instrucciones y contextos distintos; no se debe confundir separación de rol con diversidad de capacidad. El coordinador decide tareas, invoca cada participante, persiste resultados y entrega una síntesis al usuario.
 
 Primero se comparará trabajo individual con una división secuencial simple. La ejecución paralela se considerará solo si las subtareas son independientes y el runtime permite gestionar varias llamadas sin exceder recursos del equipo. En ambos casos se medirán calidad, tiempo, tokens cuando estén disponibles, duplicación, consumo, errores y trabajo de revisión. Si Codex permite delegación en la configuración usada, se compara el comportamiento observable; si no, se registra esa limitación y se contrasta con su ejecución de agente único sin inventar equivalencias.
+
+Para dividir tareas de programación, Git **worktrees** puede dar a cada proceso un directorio de trabajo asociado al mismo repositorio y permitir ramas o cambios separados. Ayuda a evitar que dos agentes editen simultáneamente el mismo checkout; no resuelve conflictos semánticos ni valida automáticamente la integración. Los diffs deben reunirse y comprobarse antes de incorporar cambios.
 
 Un segundo agente no hace más fiable automáticamente al primero. Puede repetir la misma equivocación, recibir datos incompletos o devolver una síntesis incorrecta. Las comprobaciones deben anclarse en evidencia externa: archivo de origen, cálculo determinista o criterio de aceptación.
 
@@ -484,7 +507,7 @@ Un segundo agente no hace más fiable automáticamente al primero. Puede repetir
 
 #### 💡 Resumen
 
-El flujo multiagente local se construye con código de coordinación y un modelo que puede compartirse. Solo se conserva si las pruebas demuestran una mejora suficiente frente al caso simple.
+El flujo multiagente local se construye con código de coordinación y un modelo que puede compartirse. Git worktrees puede aislar checkouts para reducir colisiones de edición, pero los cambios se integran y verifican. La colaboración solo se conserva si las pruebas demuestran una mejora suficiente frente al caso simple.
 
 #### 🔗 Contenido relacionado
 
@@ -499,6 +522,7 @@ El flujo multiagente local se construye con código de coordinación y un modelo
 |---|---|
 | [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Beneficios potenciales, condiciones de uso y costos de coordinación multiagente. |
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Describe el flujo IDE y la posibilidad de delegar trabajos más largos a Codex web; no especifica equivalencia con una orquestación local. |
+| [Git: `git worktree`](https://git-scm.com/docs/git-worktree) | Varios working trees vinculados a un repositorio y límites de su estado compartido. |
 
 ### 💡 Ideas clave del apartado
 

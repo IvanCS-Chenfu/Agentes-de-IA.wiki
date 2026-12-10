@@ -31,6 +31,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
 
   - [1.3. Elegir, instalar y comprobar la base local](#13-elegir-instalar-y-comprobar-la-base-local)
 
+  - [1.4. Memoria de inferencia, cuantización y carga desde disco](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco)
+
 - [2. Prompts, tokens y ventana de contexto](#2-prompts-tokens-y-ventana-de-contexto)
 
   - [2.1. Instrucciones, prompts y salidas comprobables](#21-instrucciones-prompts-y-salidas-comprobables)
@@ -38,6 +40,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
   - [2.2. Tokens y tokenización](#22-tokens-y-tokenización)
 
   - [2.3. Ventana de contexto frente a contexto gestionado](#23-ventana-de-contexto-frente-a-contexto-gestionado)
+
+  - [2.4. Compactación, caché de prompts y caché KV](#24-compactación-caché-de-prompts-y-caché-kv)
 
 - [3. Del modelo al agente: arnés, herramientas y cambios](Codex-y-agente-local#3-del-modelo-al-agente-arnés-herramientas-y-cambios)
 
@@ -71,6 +75,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
 
   - [7.2. Privacidad, contenido hostil y límites de acción](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción)
 
+  - [7.3. Automatización, hooks y agentes en CI/CD](Evaluacion-y-automatizacion#73-automatización-hooks-y-agentes-en-cicd)
+
 - [Trabajo Final — Construir y evaluar un agente local por etapas](Evaluacion-y-automatizacion#trabajo-final--construir-y-evaluar-un-agente-local-por-etapas)
 
 ## 🧭 Mapa del tema
@@ -78,7 +84,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
 ```mermaid
 flowchart LR
     H["Hardware y tareas"] --> M["Modelo local y runtime"]
-    M --> P["Prompts, tokens y ventana"]
+    M --> W["Memoria y carga de pesos"]
+    W --> P["Prompts, tokens y ventana"]
     P --> C["Contexto preparado por el arnés"]
     C --> A["Herramientas y acciones"]
     A --> S["Skills, MCP y delegación"]
@@ -98,11 +105,13 @@ flowchart LR
 flowchart LR
     T["Tareas y límites"] --> H["Hardware disponible"]
     H --> R["Modelo y runtime candidatos"]
-    R --> B["Prueba directa local"]
+    R --> M["Memoria y carga de pesos"]
+    M --> B["Prueba directa local"]
     B --> C["Comparación inicial con Codex"]
     click T "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Definir tareas"
     click H "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Inspeccionar el equipo"
     click R "#12-qué-hace-un-modelo-y-qué-aporta-un-runtime" "Entender las capas"
+    click M "#14-memoria-de-inferencia-cuantización-y-carga-desde-disco" "Entender memoria y carga"
     click B "#13-elegir-instalar-y-comprobar-la-base-local" "Probar la base local"
     click C "#13-elegir-instalar-y-comprobar-la-base-local" "Comparar con Codex"
 ```
@@ -158,6 +167,8 @@ La elección parte de tareas verificables y recursos medidos. Hardware, modalida
 
 Un modelo de lenguaje procesa una secuencia de tokens y calcula continuaciones posibles según los pesos aprendidos y el contexto recibido. Puede seguir instrucciones, responder preguntas y producir texto con una forma estructurada. Pero emitir el texto «voy a leer `notas.md`» no abre el archivo: para que ocurra una operación real, otro programa debe ejecutar esa lectura y entregar el resultado.
 
+En la imagen aparece **RLHF** (*Reinforcement Learning from Human Feedback*): es una familia de métodos de entrenamiento o ajuste que usa preferencias humanas como señal para orientar las respuestas del modelo. Ocurre antes de la ejecución cotidiana del agente. No es una herramienta que el modelo local active durante una conversación, ni garantiza por sí sola que el agente respete permisos o acierte. Para situarlo dentro del ciclo completo de aprendizaje, véase [ajuste posterior y preferencias](Fundamentos-y-entrenamiento-de-modelos-de-IA#42-ajuste-posterior-y-preferencias).
+
 #### Las capas que intervienen
 
 | Capa | Responsabilidad | Lo que no implica por sí sola |
@@ -205,6 +216,7 @@ El modelo genera a partir de una entrada; el runtime ejecuta los pesos; el clien
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | La API acepta un modelo y una lista de mensajes y devuelve un mensaje generado y métricas de inferencia. |
 | [Ollama: tool calling](https://docs.ollama.com/capabilities/tool-calling) | Muestra que la app envía herramientas, recibe una llamada estructurada, ejecuta la función y devuelve el resultado en otro mensaje. |
+| [Ouyang et al., InstructGPT](https://arxiv.org/abs/2203.02155) | Ejemplo primario de ajuste supervisado y posterior RLHF, y de que el ajuste mejora ciertos comportamientos pero no elimina errores. |
 
 ### 1.3. Elegir, instalar y comprobar la base local
 
@@ -247,11 +259,64 @@ La selección final queda abierta hasta verificar candidatos en el equipo. La in
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campos de petición y métricas que pueden registrarse para una ejecución local. |
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Instalación y flujo de uso de Codex en editores compatibles, incluido VS Code. |
 
+### 1.4. Memoria de inferencia, cuantización y carga desde disco
+
+Que el archivo de un modelo quepa en el SSD no significa que pueda ejecutarse dentro de la RAM disponible. Durante inferencia, además de los pesos pueden ocupar memoria los buffers del runtime, estados intermedios, la caché KV, el sistema operativo y otras aplicaciones. La cifra útil es el pico de memoria del proceso bajo una configuración concreta, no solo el tamaño de descarga.
+
+#### Cuantización y movimiento de pesos
+
+La **cuantización** representa pesos con menos bits para reducir su tamaño y, según el runtime y el hardware, facilitar una inferencia menos exigente en memoria. No hace el mismo trabajo que el *offloading* o el *streaming*: cuantizar cambia la representación numérica de los pesos; moverlos desde SSD o RAM a la unidad de cómputo cambia dónde residen los datos durante la inferencia. Una versión cuantizada puede alterar la precisión y no garantiza la misma salida token por token.
+
+Algunos runtimes pueden mantener parte de los pesos en RAM/VRAM y cargar o mapear otras partes desde el almacenamiento cuando las necesitan. Esto reduce la cantidad que debe residir simultáneamente en memoria rápida, pero cada lectura desde SSD tiene latencia y ancho de banda limitados. El SSD no se convierte en RAM: se intercambia capacidad por tiempo de acceso. La configuración, el formato, la arquitectura, el sistema operativo y el runtime determinan si esta estrategia existe y cuánto ayuda.
+
+#### Caso de estudio: Kimi K3 en `kimi-k3-in-c`
+
+El proyecto público [`kimi-k3-in-c`](https://github.com/FareedKhan-dev/kimi-k3-in-c) implementa inferencia para Kimi K3 en C y describe un modo de unos 8 GB de memoria residente. Su documentación informa de un checkpoint de 1,56 TB y de *streaming* de partes del modelo desde NVMe. Aprovecha que Kimi K3 es una arquitectura *Mixture of Experts*: el enrutador selecciona algunos expertos por token y la implementación puede leer los pesos que necesita en lugar de tener todo el checkpoint cargado en RAM.
+
+Hay que interpretar el titular con cuidado. Las mediciones documentadas proceden de una máquina AMD EPYC de 124 vCPU, 228 GiB de RAM y NVMe de 3,2 GB/s a la que se aplicaron límites de memoria; para el presupuesto de 8 GB se registran 8,24 GB de RSS máximo y aproximadamente 32,69 segundos por token en esa prueba. Es evidencia de que una implementación puede operar bajo ese presupuesto de memoria, no una garantía de que un portátil común con 8 GB y un SSD cualquiera dé el mismo rendimiento. El espacio en disco necesario, la velocidad de lectura, la CPU, el tamaño del contexto y la duración de salida siguen importando.
+
+El proyecto informa además de salidas idénticas entre varios presupuestos de memoria para sus pruebas controladas. Eso se refiere a esa implementación, checkpoint y configuración medidos; no significa que cualquier modo de *streaming*, cuantización, runtime o muestreo produzca siempre exactamente la misma salida.
+
+> TODO — Código principal: medir en el equipo el uso de memoria, velocidad y espacio ocupado de dos configuraciones de un modelo viable; contrastar carga residente con una opción de *offloading/streaming* solo si el runtime escogido la soporta. El recurso enseñará el intercambio entre RAM, almacenamiento y latencia sin descargar Kimi K3.
+>
+> TODO — Recurso visual principal: representar RAM, VRAM y SSD como niveles con distintas capacidades y velocidades; mostrar qué parte permanece residente, qué se trae bajo demanda y dónde crece la caché KV.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Inferir la RAM necesaria únicamente del tamaño del checkpoint. | Añadir cachés, buffers, contexto y procesos del sistema; medir el pico real. |
+| Afirmar que los pesos “se buscan en disco” sin explicar el coste. | Indicar lecturas por token, ancho de banda, capacidad de disco y latencia. |
+| Suponer que cuantizar y hacer *streaming* son la misma técnica. | Separar cambio de precisión de movimiento y carga de pesos. |
+| Tomar el caso Kimi de 8 GB como garantía para un portátil corriente. | Citar el equipo y las condiciones de la medición, además del límite de memoria. |
+
+#### 💡 Resumen
+
+Cuantización reduce bits por peso; *offloading* y *streaming* reducen cuántos pesos deben permanecer a la vez en memoria rápida. Ambos pueden ayudar a ejecutar modelos mayores, pero tienen límites y compromisos distintos. El caso Kimi demuestra una posibilidad técnica concreta, no rendimiento universal.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Hardware y eficiencia](Hardware-y-familias-de-modelos#5-hardware-eficiencia-y-práctica-local) | Amplía tamaños, memorias y estimaciones de recursos. |
+| [Caché KV](#24-compactación-caché-de-prompts-y-caché-kv) | Explica otro consumidor de memoria de inferencia, distinto de los pesos. |
+| [Elección e instalación](#13-elegir-instalar-y-comprobar-la-base-local) | Aplicará estas diferencias a los candidatos que se midan en el equipo. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Kimi K3 in C: repositorio](https://github.com/FareedKhan-dev/kimi-k3-in-c) | Implementación, arquitectura y modo de inferencia en un presupuesto de memoria limitado. |
+| [Kimi K3 in C: datos de medición](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/data/README.md) | Equipo y almacenamiento usados en la campaña de medición; limitación de los resultados. |
+| [Kimi K3 in C: rendimiento](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/PERFORMANCE.md) | Presupuestos medidos, memoria RSS, lecturas por token y latencia informada. |
+| [Hardware y familias de modelos](Hardware-y-familias-de-modelos#5-hardware-eficiencia-y-práctica-local) | Cuantización, memoria de pesos y rendimiento local. |
+
 ### 💡 Ideas clave del apartado
 
 - La selección comienza en las tareas y en las limitaciones medidas del equipo.
 - El runtime ejecuta el modelo, pero no por eso gestiona un agente.
-- La primera prueba local ofrece una línea base directa; Codex permite comparar una integración consolidada.
+- Peso del modelo, caché KV y buffers consumen memoria de manera distinta.
+- Streaming desde disco puede reducir memoria residente a cambio de más lecturas y latencia.
 
 ## 2. Prompts, tokens y ventana de contexto
 
@@ -264,10 +329,12 @@ flowchart LR
     P["Prompt y criterios"] --> T["Tokenización"]
     T --> W["Presupuesto de ventana"]
     W --> C["Selección de contexto por el sistema"]
+    C --> K["Compactación y cachés"]
     click P "#21-instrucciones-prompts-y-salidas-comprobables" "Diseñar el prompt"
     click T "#22-tokens-y-tokenización" "Ver tokens"
     click W "#23-ventana-de-contexto-frente-a-contexto-gestionado" "Entender la ventana"
     click C "#23-ventana-de-contexto-frente-a-contexto-gestionado" "Comparar contexto gestionado"
+    click K "#24-compactación-caché-de-prompts-y-caché-kv" "Distinguir cachés y compactación"
 ```
 
 ### 2.1. Instrucciones, prompts y salidas comprobables
@@ -389,11 +456,63 @@ El modelo tiene un límite propio; el arnés decide qué información entra en e
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Open files y selecciones pueden añadirse al contexto de una interacción del IDE. |
 | [Hugging Face: Tokenizer](https://huggingface.co/docs/transformers/main_classes/tokenizer) | La tokenización y truncación operan con límites de longitud especificados. |
 
+### 2.4. Compactación, caché de prompts y caché KV
+
+Compactación y cachés aparecen al gestionar interacciones largas, pero resuelven problemas diferentes. La **compactación de contexto** resume o selecciona información previa para que una conversación quepa en el presupuesto disponible; una aplicación debe conservar los hechos y decisiones necesarios, porque lo omitido ya no estará disponible salvo que vuelva a recuperarlo. La **caché de prompts** reutiliza cómputo de un prefijo de entrada repetido cuando el servicio lo admite. La **caché KV** guarda tensores key/value calculados por capas de atención para reutilizar los tokens anteriores durante la generación autoregresiva.
+
+| Mecanismo | Qué conserva o modifica | Para qué sirve | Qué no significa |
+|---|---|---|---|
+| Compactación de contexto | El arnés transforma el historial en un resumen/selección más corto. | Liberar presupuesto de tokens y conservar continuidad útil. | No amplía la ventana ni garantiza que el resumen retenga cada detalle. |
+| Caché de prompts | Un runtime o servicio puede reutilizar estados intermedios ya calculados para un prefijo repetido; en algunos sistemas esos estados incluyen pares KV. | Reducir latencia y, según el servicio, coste de procesar entradas repetidas. | No es una memoria general de conversaciones ni acceso a archivos. |
+| Caché KV | Estados key/value de tokens previos para las capas de atención. | Evitar recalcular estados previos en cada nuevo token. | No guarda los pesos completos del modelo ni el texto “recordado” como un resumen. |
+
+La KV cache es una estructura de ejecución: con frecuencia aumenta al crecer la secuencia y el número de solicitudes simultáneas; la cantidad concreta depende de arquitectura, número de capas/cabezas KV, precisión y estrategia de caché. Puede llegar a ser una parte importante del consumo de RAM o VRAM y competir con los pesos. Por eso un contexto permitido por el modelo puede no caber con comodidad en una máquina concreta.
+
+Las cachés de prefijo suelen requerir que una parte inicial de la entrada coincida, según las reglas del servicio; cambiar ese prefijo puede impedir la reutilización. No siempre son dos almacenes separados: una función de prompt caching puede conservar y reutilizar estados KV del prefijo, mientras que **KV cache** nombra la estructura de datos que evita recalcular estados de atención durante generación. Algunos productos y runtimes gestionan estos mecanismos de forma interna y no dejan inspeccionarlos. En la comparación con Codex describiremos solo los efectos observables o las métricas que el producto exponga, no supondremos que conocemos su implementación interna.
+
+#### Comparar dos formas de ahorrar trabajo
+
+Un resumen compacto cambia la información que se presenta al modelo; una caché intenta reutilizar cálculos para una entrada repetida. Reducir contexto o cuantizar la caché KV puede bajar memoria, pero puede afectar información retenida, velocidad u otras métricas según la implementación. La caché KV en disco también existe en sistemas especializados, pero es distinta del streaming de pesos de Kimi: una caché KV contiene estados de activación del contexto; el checkpoint contiene pesos aprendidos.
+
+> TODO — Código principal: enviar solicitudes repetidas y conversaciones crecientes al runtime elegido; registrar latencia y memoria disponibles y mostrar el resumen que produce una compactación controlada. Si el runtime no expone cachés, indicarlo como límite, sin inventar mediciones internas.
+>
+> TODO — Recurso visual principal: comparar tres recipientes etiquetados —historial resumido, prefijo de prompt reutilizado y tensores KV— y relacionarlos con el presupuesto de contexto y la memoria de ejecución.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Llamar caché KV a un resumen conversacional. | Identificar si se guardan tensores de atención o texto seleccionado por el arnés. |
+| Confundir caché de prompt con memoria a largo plazo. | Comprobar qué prefijo se reutiliza, durante cuánto y en qué servicio. |
+| Suponer que compactar conserva todo. | Verificar decisiones, números y citas importantes contra el historial original. |
+| Concluir que contexto grande es gratis porque el modelo lo admite. | Medir memoria, latencia y concurrencia con la configuración real. |
+
+#### 💡 Resumen
+
+La ventana es un límite; la compactación cambia qué historial se envía; la caché de prompts es una optimización para prefijos repetidos; la KV cache guarda estados internos de atención para generación incremental y puede ser la información que se reutiliza entre peticiones. No son nombres intercambiables, aunque algunos sistemas conectan ambos mecanismos.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Tokens](#22-tokens-y-tokenización) | Permiten expresar longitud de entradas y presupuestos. |
+| [Memoria de inferencia y Kimi K3](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Separa memoria para pesos de memoria para KV cache. |
+| [Contexto gestionado](#23-ventana-de-contexto-frente-a-contexto-gestionado) | Explica quién selecciona, recupera o resume información. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Hugging Face Transformers: caching](https://huggingface.co/docs/transformers/en/cache_explanation) | Función de la KV cache durante generación autoregresiva y reutilización de pares previos. |
+| [OpenAI API: prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) | Reutilización de prefijos y condiciones de caché de prompts en la API de OpenAI. |
+| [Hugging Face Transformers: cache strategies](https://huggingface.co/docs/transformers/en/kv_cache) | Opciones de gestión de memoria para cachés KV y dependencias de arquitectura. |
+
 ### 💡 Ideas clave del apartado
 
 - Un prompt es la información que se presenta al modelo; el resultado necesita criterios de verificación.
 - Tokens y ventana dependen del modelo y configuración, no de que haya o no un agente.
 - Historial, recuperación y selección de archivos son funciones de gestión que una aplicación puede añadir.
+- Compactación, prompt caching y KV cache ahorran cosas distintas y no son intercambiables.
 
 ---
 
