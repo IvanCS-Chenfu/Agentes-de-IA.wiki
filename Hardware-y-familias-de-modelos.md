@@ -97,7 +97,7 @@ El tamaño del archivo da una estimación inicial, no el consumo completo. Entre
 | Contenido | Relación |
 |---|---|
 | [Entrenamiento didáctico](#53-entrenamiento-didáctico-en-el-portátil) | Convierte estas restricciones en una configuración medible. |
-| [Selección de modelo y runtime local](Codex-y-agente-local#61-selección-de-modelo-runtime-y-agente) | Aplica la estimación al agente del tema 2. |
+| [Selección de modelo y runtime local](Uso-de-IA-y-agentes#13-elegir-instalar-y-comprobar-la-base-local) | Aplica la estimación al agente del tema 2. |
 
 #### 📚 Fuentes
 
@@ -147,7 +147,7 @@ Cuantización, batch y caché cambian compromisos entre memoria, velocidad y cal
 | Contenido | Relación |
 |---|---|
 | [CPU y memoria](#51-cpu-gpu-ram-vram-y-transferencia-de-datos) | Presenta los recursos en que se ejecuta la inferencia. |
-| [Evaluación de sistemas](Evaluacion-y-automatizacion#81-calidad-tiempo-coste-y-uso-de-recursos) | Amplía la medición técnica a calidad e intervención humana. |
+| [Evaluación de sistemas](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Amplía la medición técnica a calidad e intervención humana. |
 
 #### 📚 Fuentes
 
@@ -273,8 +273,8 @@ Las decisiones acotadas pueden facilitar control y evaluación. Un modelo solo d
 
 | Contenido | Relación |
 |---|---|
-| [Prompts y éxito](Uso-de-IA-y-agentes#21-prompts-y-criterios-de-éxito) | Convierte decisiones en criterios observables. |
-| [Jev, clasificadores y routers](Evaluacion-y-automatizacion#71-jev-clasificadores-y-routers) | Usa decisiones como paso dentro de un agente. |
+| [Prompts y éxito](Uso-de-IA-y-agentes#21-instrucciones-prompts-y-salidas-comprobables) | Convierte decisiones en criterios observables. |
+| [Jev, clasificadores y routers](Hardware-y-familias-de-modelos#61-modelos-de-decisión-jev-y-clasificadores) | Usa decisiones como paso dentro de un agente. |
 
 #### 📚 Fuentes
 
@@ -366,7 +366,7 @@ Los sistemas de acción cierran el ciclo entre observar y cambiar un entorno. Su
 
 | Contenido | Relación |
 |---|---|
-| [Estado, planificación, acción y observación](Uso-de-IA-y-agentes#41-estado-planificación-acción-y-observación) | Explica el ciclo agéntico en sistemas digitales. |
+| [Estado, planificación, acción y observación](Codex-y-agente-local#31-bucle-del-agente-y-llamadas-a-herramientas) | Explica el ciclo agéntico en sistemas digitales. |
 | [JEPA y world models](#62-jepa-y-world-models) | Aporta predicción del entorno que puede apoyar planificación. |
 
 #### 📚 Fuentes
@@ -480,8 +480,8 @@ El error debe describirse según origen, impacto y condiciones. La evaluación d
 
 | Contenido | Relación |
 |---|---|
-| [Privacidad, inyección y permisos](Evaluacion-y-automatizacion#82-privacidad-inyección-de-instrucciones-y-permisos) | Lleva los controles al agente y a sus herramientas. |
-| [Calidad y recursos](Evaluacion-y-automatizacion#81-calidad-tiempo-coste-y-uso-de-recursos) | Mide resultados y esfuerzo humano. |
+| [Privacidad, inyección y permisos](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción) | Lleva los controles al agente y a sus herramientas. |
+| [Calidad y recursos](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Mide resultados y esfuerzo humano. |
 
 #### 📚 Fuentes
 
@@ -530,7 +530,7 @@ La lectura crítica conecta afirmación, sistema, método, comparación y reprod
 | Contenido | Relación |
 |---|---|
 | [Evaluación durante el desarrollo](Fundamentos-y-entrenamiento-de-modelos-de-IA#43-evaluación-durante-el-desarrollo) | Aplica métricas y datos reservados a una novedad. |
-| [Mejora basada en evidencia](Evaluacion-y-automatizacion#83-mejora-basada-en-evidencia) | Usa fallos medidos para modificar el agente. |
+| [Mejora basada en evidencia](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Usa fallos medidos para modificar el agente. |
 
 #### 📚 Fuentes
 

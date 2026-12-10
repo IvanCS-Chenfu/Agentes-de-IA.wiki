@@ -1,26 +1,29 @@
 # 🤖 Agentes de IA
 
-> Aprende cómo se entrenan los modelos de IA y cómo se usan dentro de productos, herramientas y agentes. Esta wiki parte de cero y avanza hasta sistemas locales, evaluación y lectura crítica de investigación.
+> Aprende fundamentos de los modelos de IA y construye una comprensión práctica de los agentes. En el tema 2 partirás de un modelo local consultado directamente y le añadirás capacidades paso a paso, comparándolo con Codex en VS Code.
 
-Esta primera versión desarrolla los dos temas del repositorio. La revisión de contenido y el desarrollo de los recursos prácticos comenzarán por **Uso de IA y agentes**. En **Fundamentos y entrenamiento de modelos de IA** queda disponible desde ahora la explicación teórica; sus prácticas se mantienen pendientes.
+Esta primera versión desarrolla los dos temas del repositorio. El tema **Uso de IA y agentes** se ha reorganizado para enseñar qué aportan el runtime y el arnés a un modelo local, y cómo se incorporan contexto, herramientas, skills y MCP. Sus recursos prácticos se realizarán progresivamente después de revisar el texto. **Fundamentos y entrenamiento de modelos de IA** mantiene su explicación teórica y deja sus prácticas pendientes.
 
 ## 🎯 Qué encontrarás
 
 | Bloque | Tema | Qué aprenderás | Nivel |
 |---|---|---|---|
 | 🧠 Modelos | [Fundamentos y entrenamiento de modelos de IA](Fundamentos-y-entrenamiento-de-modelos-de-IA) | Qué aprende un modelo, cómo funciona un LLM, cómo se entrena y evalúa, qué límites impone el hardware y en qué se diferencian familias de modelos. | Inicial → avanzado |
-| 🛠️ Uso y agentes | [Uso de IA y agentes](Uso-de-IA-y-agentes) | Cómo elegir una IA, preparar contexto, añadir herramientas, diseñar agentes, usar Codex y construir una alternativa local con controles y evaluación. | Inicial → avanzado |
+| 🛠️ Uso y agentes | [Uso de IA y agentes](Uso-de-IA-y-agentes) | Elegir e instalar una base local, comprender modelo y runtime, y añadir paso a paso contexto, herramientas, skills, MCP y comunicación entre agentes, comparándolo con Codex en VS Code. | Inicial → avanzado |
 
 ## 🧭 Mapa global de conocimiento
 
 ```mermaid
 flowchart LR
-    M["Modelo: datos, parámetros y aprendizaje"] --> A["Aplicación: contexto y herramientas"]
-    A --> G["Agente: estado, acción y observación"]
-    G --> E["Evaluación y controles"]
+    M["Modelo: pesos y generación"] --> R["Runtime: ejecutar el modelo"]
+    R --> A["Arnés: contexto y ciclo de agente"]
+    A --> H["Herramientas: efectos sobre sistemas"]
+    H --> E["Comparación, evaluación y controles"]
     click M "Fundamentos-y-entrenamiento-de-modelos-de-IA" "Abrir fundamentos y entrenamiento"
-    click A "Uso-de-IA-y-agentes" "Abrir uso de IA y agentes"
-    click G "Uso-de-IA-y-agentes#4-arquitectura-de-un-agente" "Abrir arquitectura de agentes"
+    click R "Uso-de-IA-y-agentes#12-qué-hace-un-modelo-y-qué-aporta-un-runtime" "Entender el runtime"
+    click A "Codex-y-agente-local#3-del-modelo-al-agente-arnés-herramientas-y-cambios" "Construir el arnés"
+    click H "Codex-y-agente-local#5-herramientas-apis-y-mcp" "Conectar herramientas"
+    click E "Evaluacion-y-automatizacion#7-evaluación-límites-y-seguridad" "Evaluar y proteger"
 ```
 
 El primer tema explica los modelos y sus límites. El segundo se puede leer de forma independiente: introduce dentro de su propia ruta las distinciones mínimas que necesita y enlaza al primero como ampliación, no como requisito.
@@ -29,9 +32,9 @@ El primer tema explica los modelos y sus límites. El segundo se puede leer de f
 
 1. [Qué aprende una IA](Fundamentos-y-entrenamiento-de-modelos-de-IA#1-qué-aprende-una-ia) → sigue datos, objetivos y parámetros.
 2. [Anatomía de un LLM](Fundamentos-y-entrenamiento-de-modelos-de-IA#3-anatomía-de-un-llm) → conecta texto, representaciones y generación.
-3. [Elegir una tarea y una IA apropiada](Uso-de-IA-y-agentes#1-elegir-una-tarea-y-una-ia-apropiada) → comienza el itinerario práctico de uso.
-4. [Arquitectura de un agente](Uso-de-IA-y-agentes#4-arquitectura-de-un-agente) → comprende el ciclo de herramientas y observación.
-5. Continúa por [Codex y agente local](Codex-y-agente-local), después por [Decisión, automatización y evaluación](Evaluacion-y-automatizacion).
+3. [Elegir e instalar el entorno local](Uso-de-IA-y-agentes#1-elegir-e-instalar-el-entorno-local) → parte del hardware y las tareas.
+4. [Prompts, tokens y contexto](Uso-de-IA-y-agentes#2-prompts-tokens-y-ventana-de-contexto) → distingue la ventana del modelo de la gestión del arnés.
+5. Sigue por [Construir el agente local](Codex-y-agente-local) y [Evaluación y Trabajo Final](Evaluacion-y-automatizacion).
 
 ## 🗂️ Hojas disponibles
 
@@ -39,15 +42,15 @@ El primer tema explica los modelos y sus límites. El segundo se puede leer de f
 |---|---|---|
 | [Fundamentos y entrenamiento de modelos de IA](Fundamentos-y-entrenamiento-de-modelos-de-IA) | Apartados 1–4: aprendizaje, matemáticas, LLM y entrenamiento. | Inicial → avanzado |
 | [Hardware y familias de modelos](Hardware-y-familias-de-modelos) | Apartados 5–7 y Trabajo Final: recursos locales, modelos especializados, límites y lectura crítica. | Intermedio → avanzado |
-| [Uso de IA y agentes](Uso-de-IA-y-agentes) | Apartados 1–4: tareas, contexto, herramientas y arquitectura de agentes. | Inicial → avanzado |
-| [Codex y agente local](Codex-y-agente-local) | Apartados 5–6: trabajo con Codex y puesta en marcha de un agente local. | Inicial → avanzado |
-| [Decisión, automatización y evaluación](Evaluacion-y-automatizacion) | Apartados 7–8 y Trabajo Final: decisión, automatización, calidad y seguridad. | Intermedio → avanzado |
+| [Uso de IA y agentes](Uso-de-IA-y-agentes) | Apartados 1–2: hardware y tareas, modelo y runtime, prompts, tokens y ventana de contexto. | Inicial → avanzado |
+| [Construir el agente local](Codex-y-agente-local) | Apartados 3–6: arnés, cambios en el ordenador, instrucciones, skills, herramientas, MCP y coordinación. | Inicial → avanzado |
+| [Evaluación y Trabajo Final](Evaluacion-y-automatizacion) | Apartado 7 y Trabajo Final: comparar el modelo directo, el agente local por etapas y Codex; evaluar riesgos y resultados. | Intermedio → avanzado |
 
 ## 🧪 Prácticas y recursos
 
-Los ejercicios, códigos integrados, figuras y vídeos completos se desarrollarán después de revisar esta versión, subapartado por subapartado. Cada TODO de las hojas indica qué recurso queda pendiente y qué idea debe ayudar a comprobar.
+Los ejercicios, códigos integrados, figuras y vídeos completos se desarrollarán subapartado por subapartado después de aceptar la primera versión del tema 2. Cada TODO indica qué recurso se preparará y qué idea debe ayudar a comprobar.
 
-El itinerario práctico comenzará por **Uso de IA y agentes**. El tema de fundamentos ya está explicado en esta primera versión, pero sus recursos prácticos quedarán en TODO mientras avanzamos por el tema 2.
+El itinerario práctico comenzará por **Uso de IA y agentes**: primero se elegirá e instalará el modelo/runtime tras revisar hardware y tareas; luego se añadirá cada capacidad local de manera gradual. El tema de fundamentos ya está explicado en esta versión, pero sus recursos prácticos quedarán en TODO mientras avanzamos por el tema 2.
 
 ## 🔗 Conexiones
 

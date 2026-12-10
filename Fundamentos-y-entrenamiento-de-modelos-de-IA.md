@@ -226,7 +226,7 @@ El entrenamiento ajusta parámetros frente a un objetivo; la inferencia usa esos
 
 | Contenido | Relación |
 |---|---|
-| [Arquitectura de un agente](Uso-de-IA-y-agentes#4-arquitectura-de-un-agente) | Muestra cómo una aplicación coordina un modelo y herramientas. |
+| [Arquitectura de un agente](Codex-y-agente-local#3-del-modelo-al-agente-arnés-herramientas-y-cambios) | Muestra cómo una aplicación coordina un modelo y herramientas. |
 | [Predicción y generación](#33-predicción-y-generación) | Aplica la distinción de entrenamiento/inferencia a un LLM. |
 
 #### 📚 Fuentes
@@ -310,7 +310,7 @@ Vectores codifican entradas numéricas; matrices y capas las transforman. Los em
 | Contenido | Relación |
 |---|---|
 | [Tokenización y embeddings](#31-tokenización-y-embeddings-de-texto) | Muestra cómo los tokens de un LLM se convierten en vectores. |
-| [Tokens, contexto y recuperación](Uso-de-IA-y-agentes#22-tokens-ventana-de-contexto-archivos-y-recuperación) | Usa representaciones y búsqueda en aplicaciones con documentos. |
+| [Tokens, contexto y recuperación](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Usa representaciones y búsqueda en aplicaciones con documentos. |
 
 #### 📚 Fuentes
 
@@ -437,7 +437,7 @@ La tokenización convierte texto en símbolos del vocabulario; los embeddings lo
 | Contenido | Relación |
 |---|---|
 | [Vectores y embeddings](#21-vectores-matrices-embeddings-y-similitud) | Aporta la interpretación matemática de las representaciones. |
-| [Tokens y ventana de contexto](Uso-de-IA-y-agentes#22-tokens-ventana-de-contexto-archivos-y-recuperación) | Aplica la tokenización al presupuesto de una consulta. |
+| [Tokens y ventana de contexto](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Aplica la tokenización al presupuesto de una consulta. |
 
 #### 📚 Fuentes
 
@@ -494,7 +494,7 @@ La atención construye mezclas contextuales de valores ponderados por compatibil
 | Contenido | Relación |
 |---|---|
 | [Predicción y generación](#33-predicción-y-generación) | Convierte la representación final en probabilidades del siguiente token. |
-| [Contexto y recuperación](Uso-de-IA-y-agentes#22-tokens-ventana-de-contexto-archivos-y-recuperación) | Distingue el contexto de la conversación de una memoria externa. |
+| [Contexto y recuperación](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Distingue el contexto de la conversación de una memoria externa. |
 
 #### 📚 Fuentes
 
@@ -542,7 +542,7 @@ Un LLM genera iterativamente seleccionando tokens de distribuciones condicionada
 
 | Contenido | Relación |
 |---|---|
-| [Prompts y criterios de éxito](Uso-de-IA-y-agentes#21-prompts-y-criterios-de-éxito) | Enseña a especificar tareas y comprobar resultados de una generación. |
+| [Prompts y criterios de éxito](Uso-de-IA-y-agentes#21-instrucciones-prompts-y-salidas-comprobables) | Enseña a especificar tareas y comprobar resultados de una generación. |
 | [Modelos de decisión](Hardware-y-familias-de-modelos#61-modelos-de-decisión-jev-y-clasificadores) | Compara generación libre con salidas acotadas. |
 
 #### 📚 Fuentes
@@ -673,7 +673,7 @@ SFT y métodos de preferencias ajustan un modelo; RAG añade evidencia externa d
 
 | Contenido | Relación |
 |---|---|
-| [Contexto, archivos y recuperación](Uso-de-IA-y-agentes#22-tokens-ventana-de-contexto-archivos-y-recuperación) | Describe cómo una aplicación construye contexto con documentos. |
+| [Contexto, archivos y recuperación](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Describe cómo una aplicación construye contexto con documentos. |
 | [Evaluación durante el desarrollo](#43-evaluación-durante-el-desarrollo) | Define cómo comparar cambios posteriores. |
 
 #### 📚 Fuentes
@@ -727,7 +727,7 @@ Una evaluación útil declara la pregunta, casos, métrica, baseline, configurac
 
 | Contenido | Relación |
 |---|---|
-| [Calidad, tiempo y coste](Evaluacion-y-automatizacion#81-calidad-tiempo-coste-y-uso-de-recursos) | Extiende la evaluación al sistema agente y sus recursos. |
+| [Calidad, tiempo y coste](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Extiende la evaluación al sistema agente y sus recursos. |
 | [Cómo leer una novedad técnica](Hardware-y-familias-de-modelos#72-cómo-leer-una-novedad-técnica) | Aplica un protocolo crítico a benchmarks publicados. |
 
 #### 📚 Fuentes

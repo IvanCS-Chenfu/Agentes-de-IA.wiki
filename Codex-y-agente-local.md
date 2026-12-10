@@ -1,360 +1,515 @@
-# 🛠️ Uso de IA y agentes — Codex y agente local
+# 🛠️ Construir el agente local
 
-> Esta hoja convierte la ficha de tarea en dos prácticas: trabajar con Codex y preparar un agente local. La comparación se hará con casos equivalentes, datos ficticios y criterios explícitos.
+> Esta hoja continúa la [elección del entorno, el runtime y el estudio del contexto](Uso-de-IA-y-agentes). Ahora seguiremos la ruta entre una respuesta del modelo y un cambio hecho por una herramienta; después añadiremos instrucciones, skills, MCP y colaboración.
 
-⬅️ [Uso de IA y agentes](Uso-de-IA-y-agentes) · ➡️ [Decisión, automatización y evaluación](Evaluacion-y-automatizacion)
+⬅️ [Modelo y contexto](Uso-de-IA-y-agentes) · ➡️ [Evaluación y Trabajo Final](Evaluacion-y-automatizacion)
 
 ## 📑 Índice de esta hoja
 
-- [5. Usar Codex para aprender y programar](#5-usar-codex-para-aprender-y-programar)
+- [3. Del modelo al agente: arnés, herramientas y cambios](#3-del-modelo-al-agente-arnés-herramientas-y-cambios)
 
-  - [5.1. Preparar tareas, contexto y límites](#51-preparar-tareas-contexto-y-límites)
+  - [3.1. Bucle del agente y llamadas a herramientas](#31-bucle-del-agente-y-llamadas-a-herramientas)
 
-  - [5.2. Revisar cambios, ejecutar pruebas y corregir](#52-revisar-cambios-ejecutar-pruebas-y-corregir)
+  - [3.2. Acceso al espacio de trabajo y modificación de archivos](#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos)
 
-  - [5.3. Codex en una tarea cotidiana documentada](#53-codex-en-una-tarea-cotidiana-documentada)
+  - [3.3. Terminal, permisos y supervisión](#33-terminal-permisos-y-supervisión)
 
-- [6. Instalar y usar un agente local](#6-instalar-y-usar-un-agente-local)
+- [4. Instrucciones de proyecto y skills](#4-instrucciones-de-proyecto-y-skills)
 
-  - [6.1. Selección de modelo, runtime y agente](#61-selección-de-modelo-runtime-y-agente)
+  - [4.1. Instrucciones persistentes y contexto de proyecto](#41-instrucciones-persistentes-y-contexto-de-proyecto)
 
-  - [6.2. Instalación y primera tarea controlada](#62-instalación-y-primera-tarea-controlada)
+  - [4.2. Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables)
 
-  - [6.3. Programación y vida cotidiana con el agente local](#63-programación-y-vida-cotidiana-con-el-agente-local)
+- [5. Herramientas, APIs y MCP](#5-herramientas-apis-y-mcp)
 
-## 5. Usar Codex para aprender y programar
+  - [5.1. Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-diseñadas-para-una-tarea)
 
-Codex es un agente de programación que puede inspeccionar un proyecto y colaborar en cambios según el producto, modelo y permisos habilitados. La interfaz puede cambiar; al redactar la práctica se comprobará la documentación vigente. En todos los casos, el usuario sigue siendo responsable de definir el alcance y revisar las modificaciones.
+  - [5.2. MCP: clientes, servidores y capacidades](#52-mcp-clientes-servidores-y-capacidades)
 
-### 🧠 Mapa del apartado
+- [6. Comunicación y delegación entre agentes](#6-comunicación-y-delegación-entre-agentes)
 
-```mermaid
-flowchart LR
-    T["Tarea y criterios"] --> C["Contexto del proyecto"] --> A["Propuesta o cambio"] --> R["Diff y revisión"] --> P["Pruebas"] --> F["Resultado aceptado"]
-    P -->|"falla"| C
-    click T "#51-preparar-tareas-contexto-y-límites" "Definir tarea"
-    click C "#51-preparar-tareas-contexto-y-límites" "Dar contexto"
-    click A "#52-revisar-cambios-ejecutar-pruebas-y-corregir" "Cambio"
-    click R "#52-revisar-cambios-ejecutar-pruebas-y-corregir" "Revisión"
-    click P "#52-revisar-cambios-ejecutar-pruebas-y-corregir" "Pruebas"
-    click F "#53-codex-en-una-tarea-cotidiana-documentada" "Artefacto verificable"
-```
+  - [6.1. Roles, mensajes, estado y síntesis](#61-roles-mensajes-estado-y-síntesis)
 
-### 5.1. Preparar tareas, contexto y límites
+  - [6.2. Construir una colaboración local y medir su coste](#62-construir-una-colaboración-local-y-medir-su-coste)
 
-Una tarea para Codex debe describir el resultado esperado, archivos o contexto pertinentes, límites y manera de comprobarlo. Si el repositorio tiene un archivo de instrucciones, Codex puede usarlo como contexto de trabajo; conviene mantenerlo específico y coherente con el alcance pedido.
+## 3. Del modelo al agente: arnés, herramientas y cambios
 
-#### Instrucción revisable
-
-Una petición útil identifica: situación actual, cambio buscado, rutas afectadas si se conocen, restricciones técnicas/editoriales, comandos de comprobación y criterios para aceptar. Si el objetivo es exploratorio, se puede pedir primero un análisis sin editar.
-
-El agente puede no tener el mismo acceso que el usuario. No debe suponerse acceso a internet, documentos privados, base de datos o interfaz si no está habilitado en esa sesión. Las instrucciones no conceden permisos fuera de la aplicación.
-
-#### Alcance seguro
-
-Empieza con un cambio acotado y pide que se explique qué archivos se tocarían. Antes de dejar ejecutar acciones, comprueba los permisos disponibles. Para aprendizaje, una rama o copia temporal reduce consecuencias accidentales; acciones externas o destructivas se reservan para después de revisar el plan y sus efectos.
-
-#### TODO
-
-> TODO — Ficha e instrucción: elegir un cambio pequeño en un proyecto de prueba, describir aceptación y restricciones, y comparar petición con diff. Enseñará a convertir una idea en trabajo revisable.
-
-#### ⚠️ Errores frecuentes
-
-| Error frecuente | Cómo reconocerlo o corregirlo |
-|---|---|
-| Pedir «mejora todo el proyecto». | Limitar el cambio, indicar objetivo y describir cómo aceptar. |
-| Asumir que Codex conoce reglas no incluidas. | Seleccionar archivos pertinentes y reglas del repo. |
-| Confiar en un comando que el agente dice haber ejecutado. | Revisar salida real en terminal o logs del producto. |
-| Mezclar diagnóstico y cambios sin pedir límites. | Solicitar análisis antes de modificar cuando la causa no está clara. |
-
-#### 💡 Resumen
-
-Codex trabaja mejor con objetivos comprobables, contexto pertinente y límites. Antes de confiar en una explicación, verifica acceso y acciones realmente realizadas.
-
-#### 🔗 Contenido relacionado
-
-| Contenido | Relación |
-|---|---|
-| [Prompts y éxito](Uso-de-IA-y-agentes#21-prompts-y-criterios-de-éxito) | Aporta estructura para especificar la tarea. |
-| [Harness y permisos](Uso-de-IA-y-agentes#42-harness-permisos-y-trazabilidad) | Sitúa los límites técnicos del agente. |
-
-#### 📚 Fuentes
-
-| Fuente | Concepto respaldado |
-|---|---|
-| [OpenAI: Codex](https://developers.openai.com/learn/codex) | Productos, documentación y guías de uso de Codex; se revisará la página vigente antes de diseñar la práctica. |
-| [OpenAI: Codex prompting guide](https://developers.openai.com/codex/prompting) | Recomendaciones para describir tareas de código y criterios. |
-
-### 5.2. Revisar cambios, ejecutar pruebas y corregir
-
-La respuesta textual de un agente no prueba que el cambio exista ni que resuelva la tarea. El diff muestra archivos modificados; las pruebas y ejecuciones permiten comprobar comportamientos observables. Una revisión eficaz comprueba también cambios inesperados y límites de la prueba.
-
-#### Ciclo de revisión
-
-1. Inspeccionar estado de Git y diff antes/después.
-2. Leer los cambios, no solo el resumen del agente.
-3. Ejecutar una prueba que reproduzca el fallo y una regresión relevante.
-4. Comprobar formato, dependencias, rutas y efectos colaterales.
-5. Si algo falla, conservar salida real, pedir un cambio acotado y repetir verificación.
-6. Aceptar el cambio solo cuando los criterios iniciales se cumplan.
-
-Una prueba puede pasar por coincidir accidentalmente con el comportamiento actual o por no cubrir el caso relevante. Debe revisarse qué observa realmente. Para un cambio de datos, conviene comparar totales; para interfaz, probar navegación y estados; para lógica, incluir límites y errores.
-
-#### TODO
-
-> TODO — Práctica de depuración: preparar un fallo reproducible, revisar propuesta/diff, ejecutar la prueba y corregir con una segunda iteración. Mostrará cómo la evidencia independiente de la explicación detecta un arreglo incompleto.
-
-#### ⚠️ Errores frecuentes
-
-| Error frecuente | Cómo reconocerlo o corregirlo |
-|---|---|
-| Aceptar porque el agente afirma «tests passed». | Verificar comando y salida real. |
-| Revisar solo archivos que el usuario esperaba. | Comparar `git status` y diff completo. |
-| Añadir prueba que solo codifica la implementación actual. | Derivar el test del requisito y comportamiento esperado. |
-| Hacer cambios grandes para corregir un fallo local. | Pedir una modificación mínima y comprobar regresiones. |
-
-#### 💡 Resumen
-
-La aceptación se basa en diff, pruebas pertinentes y revisión de efectos. Los tests son evidencia limitada; hay que entender qué cubren y qué dejan fuera.
-
-#### 🔗 Contenido relacionado
-
-| Contenido | Relación |
-|---|---|
-| [Harness y trazabilidad](Uso-de-IA-y-agentes#42-harness-permisos-y-trazabilidad) | Describe los límites y logs alrededor de la ejecución. |
-| [Calidad y recursos](Evaluacion-y-automatizacion#81-calidad-tiempo-coste-y-uso-de-recursos) | Mide el resultado junto con tiempo e intervención. |
-
-#### 📚 Fuentes
-
-| Fuente | Concepto respaldado |
-|---|---|
-| [Git documentation: `git diff`](https://git-scm.com/docs/git-diff) | Inspección de diferencias entre cambios. |
-| [Python `unittest` documentation](https://docs.python.org/3/library/unittest.html) | Estructura y ejecución de pruebas unitarias en Python. |
-
-### 5.3. Codex en una tarea cotidiana documentada
-
-Los agentes de programación también pueden trabajar con documentos y datos, pero la interfaz debe darles acceso explícito y seguro. La práctica usa notas o gastos ficticios para crear un artefacto cuya corrección pueda verificarse por código o recuento independiente.
-
-#### Flujo verificable
-
-El lector prepara un conjunto pequeño y sintético, especifica campos de salida y solicita un resumen. La salida se compara con los datos originales: totales, cantidades de registros, decisiones citadas y elementos sin evidencia. Si un campo falta, se deja sin completar o se marca como desconocido.
-
-Se guarda la petición, entradas, versión, herramientas usadas y resultado. No se incluyen datos personales ni cuentas reales. La misma entrada y rúbrica se usarán luego con el agente local, aunque se documenten diferencias de capacidades y acceso.
-
-> TODO — Caso documentado: procesar notas o gastos ficticios, crear informe y contrastar números con cálculo independiente. Enseñará a combinar síntesis lingüística con verificación determinista.
-
-> TODO — Vídeo opcional: guion para que el usuario muestre entrada ficticia, salida y dos verificaciones independientes. La grabación corresponderá al usuario.
-
-#### ⚠️ Errores frecuentes
-
-| Error frecuente | Cómo reconocerlo o corregirlo |
-|---|---|
-| Introducir datos personales reales por comodidad. | Usar corpus sintético de la práctica. |
-| Aceptar cifras calculadas por prosa del modelo. | Recalcularlas con script o planilla. |
-| No conservar la entrada que produjo el informe. | Guardar archivos ficticios y versión de prompt para reproducir. |
-| Comparar resultados de herramientas con distinto acceso sin anotarlo. | Registrar fuentes, conectores e intervención humana. |
-
-#### 💡 Resumen
-
-Una tarea cotidiana puede evaluarse si se fija una entrada ficticia y se comprueba la salida. Los resultados numéricos deben validarse con un método determinista y conservarse condiciones de comparación.
-
-#### 🔗 Contenido relacionado
-
-| Contenido | Relación |
-|---|---|
-| [Agente local en las mismas tareas](#63-programación-y-vida-cotidiana-con-el-agente-local) | Repite el caso con otro sistema y criterios compartidos. |
-| [Privacidad y permisos](Evaluacion-y-automatizacion#82-privacidad-inyección-de-instrucciones-y-permisos) | Justifica usar datos ficticios y limitar accesos. |
-
-#### 📚 Fuentes
-
-| Fuente | Concepto respaldado |
-|---|---|
-| [OpenAI: Codex](https://developers.openai.com/learn/codex) | Capacidades del producto, a verificar con versión y acceso al ejecutar la práctica. |
-| [Python `csv` documentation](https://docs.python.org/3/library/csv.html) | Lectura determinista de CSV para comprobación. |
-
-### 💡 Ideas clave
-
-- Encargo y criterios deben estar definidos antes de abrir Codex.
-- El diff y las pruebas producen evidencia independiente de la explicación del agente.
-- Una tarea cotidiana es evaluable cuando trabaja con datos de prueba y salida verificable.
-
-## 6. Instalar y usar un agente local
-
-Un modelo local puede ejecutarse en el propio ordenador mediante un **runtime** que carga pesos y expone una interfaz; un agente es otra capa que construye contexto y usa herramientas. El modelo no obtiene acceso al filesystem por instalarlo: el programa agente le ofrece herramientas y controla si las ejecuta.
+¿Qué debe pasar para que una respuesta se convierta en una acción visible? Un arnés recibe la conversación, decide qué contexto presentar, anuncia las herramientas permitidas y controla el ciclo entre llamada, ejecución y resultado. En este apartado implementaremos esa separación gradualmente, empezando por una herramienta inocua.
 
 ### 🧠 Mapa del apartado
 
 ```mermaid
 flowchart LR
-    H["Hardware observado"] --> M["Modelo y cuantización"] --> R["Runtime/API local"] --> A["Agente y herramientas"] --> T["Tarea controlada"] --> E["Medición y revisión"]
-    P["Permisos"] --> A
-    click H "#61-selección-de-modelo-runtime-y-agente" "Hardware"
-    click M "#61-selección-de-modelo-runtime-y-agente" "Elegir modelo"
-    click R "#62-instalación-y-primera-tarea-controlada" "Runtime"
-    click A "#62-instalación-y-primera-tarea-controlada" "Agente"
-    click T "#63-programación-y-vida-cotidiana-con-el-agente-local" "Tareas"
-    click E "#63-programación-y-vida-cotidiana-con-el-agente-local" "Evaluar"
-    click P "#62-instalación-y-primera-tarea-controlada" "Permisos"
+    M["Modelo produce respuesta o llamada"] --> V["Arnés valida solicitud"]
+    V --> T["Herramienta permitida"]
+    T --> O["Resultado observado"]
+    O --> M
+    T --> F["Efecto en archivo o sistema"]
+    click M "#31-bucle-del-agente-y-llamadas-a-herramientas" "Bucle de agente"
+    click V "#33-terminal-permisos-y-supervisión" "Validar y limitar"
+    click T "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Herramientas de archivos"
+    click O "#31-bucle-del-agente-y-llamadas-a-herramientas" "Devolver resultado"
+    click F "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Comprobar el cambio"
 ```
 
-### 6.1. Selección de modelo, runtime y agente
+### 3.1. Bucle del agente y llamadas a herramientas
 
-La elección se basa en tarea, licencia, idioma, uso de herramientas, memoria, velocidad y mantenimiento. El modelo produce salidas; el runtime las calcula y puede ofrecer API; el agente aporta contexto, bucle y herramientas. Un proyecto puede sustituir el modelo sin cambiar toda su lógica si separa bien la interfaz.
+El modelo puede producir una respuesta dirigida a la persona o una salida estructurada que solicita una operación. La solicitud no equivale a ejecutar la operación: el programa anfitrión debe reconocerla, validar argumentos, elegir si la permite y llamar a una implementación. Luego envía el resultado al modelo para que continúe o responda.
 
-#### Candidato y equipo disponible
+#### Un ciclo visible
 
-La inspección de este portátil encontró Ubuntu 24.04, AMD Ryzen 7 5700U, aproximadamente 14 GiB de RAM visible y gráficos integrados AMD Lucienne; no apareció GPU dedicada. El backend debe poder funcionar por CPU. Ollama documenta aceleración Vulkan adicional, pero la GPU integrada concreta no figura en su lista ROCm; se verificará su comportamiento antes de contar con ella.
+1. El usuario propone un objetivo.
+2. El arnés arma la solicitud con mensajes y herramientas habilitadas.
+3. El modelo produce texto final o una llamada estructurada, por ejemplo `leer_archivo(ruta=...)`.
+4. El arnés comprueba que la herramienta existe, que los argumentos cumplen el esquema y que la acción está autorizada.
+5. Si se permite, el arnés llama a la función, recoge su resultado y lo agrega a la conversación.
+6. El modelo recibe el resultado y puede contestar o solicitar otra acción. El arnés termina ante una condición explícita, error o límite de pasos.
 
-Como candidato inicial se propone **Qwen3.5 4B** servido por **Ollama**. La biblioteca de Ollama publica una variante de alrededor de 3,3–4,0 GB y la ficha del modelo describe capacidades de tool calling y uso de agentes. El archivo descargado no es el consumo total de memoria: contexto, runtime y otras aplicaciones también cuentan. El tag exacto y el modo de ejecución se fijarán en la práctica y se medirán; si produce presión de memoria se probará una variante menor o menos contexto.
+La llamada estructurada sigue siendo una salida del modelo. El control de bucle, validación, ejecución, límites y retorno corresponde al programa. Una implementación debe cubrir salidas mal formadas, argumentos inválidos, errores de herramienta, intentos repetidos y solicitudes que exceden el alcance.
 
-Ollama almacena modelos en un directorio configurable con `OLLAMA_MODELS`. La carpeta compartida del proyecto será `repo/modelos/`; los arneses de `repo/uso-de-ia-y-agentes/Ejercicios/<apartado>/` llaman al servidor local por API y referencian el mismo nombre de modelo. Los pesos se excluyen de Git.
+Ollama documenta una API de chat que puede recibir definiciones de herramientas y devolver llamadas; su ejemplo añade el resultado de la función a los mensajes y vuelve a pedir una respuesta. Esto ilustra una separación útil: el runtime puede transportar la interacción de tool calling, pero el código de la aplicación es el que decide ejecutar la función. En nuestra primera versión local se construirá ese ciclo con una herramienta de lectura, sin habilitar escritura ni terminal.
 
-#### Criterios de elección
+En Codex se observará la secuencia disponible en el IDE: contexto incorporado, petición, actividad que muestra el producto y resultado revisable. No necesitamos suponer sus detalles internos para comparar la interfaz observable con el arnés que construiremos.
 
-| Criterio | Pregunta a resolver |
-|---|---|
-| Licencia | ¿Permite el uso y redistribución previstos? |
-| Modelo | ¿Idioma, tarea y tool calling son apropiados? |
-| Memoria | ¿Pesos + contexto + runtime caben sin usar swap excesivo? |
-| Runtime | ¿Soporta el formato y ofrece interfaz estable para el arnés? |
-| Mantenimiento | ¿Cómo se fija versión, actualiza y elimina? |
-| Seguridad | ¿Qué datos salen por red y quién controla herramientas? |
-
-#### TODO
-
-> TODO — Ficha de selección: medir RAM disponible, probar dos candidatos verificables, comprobar licencia y registrar decisión. Enseñará que el modelo «mejor» depende del uso y del presupuesto, no solo del benchmark.
+> TODO — Código principal: crear un bucle local que registre cada petición, llamada, validación, ejecución y respuesta, con una herramienta de solo lectura y tope de pasos. Compararlo con una tarea equivalente en Codex y señalar diferencias observables.
+>
+> TODO — Recurso visual principal: representar las etapas del bucle e indicar qué componente produce la solicitud y cuál realiza la operación.
 
 #### ⚠️ Errores frecuentes
 
-| Error frecuente | Cómo reconocerlo o corregirlo |
+| Error frecuente | Cómo corregirlo |
 |---|---|
-| Elegir por el nombre o ranking del modelo. | Probar casos de la tarea con un baseline y revisar licencia. |
-| Confundir runtime con agente. | Separar servidor de inferencia de controlador y herramientas. |
-| Considerar el tamaño de descarga como memoria requerida total. | Medir con contexto y aplicaciones reales. |
-| Dar por hecho que la GPU integrada se usará. | Confirmar backend con herramienta de estado del runtime y registros. |
+| Ejecutar cualquier texto que parezca una llamada. | Exigir estructura válida, nombre de herramienta registrado, esquema y autorización. |
+| Dar por terminada una tarea cuando el modelo emitió una solicitud. | Esperar el resultado de la herramienta y verificar el estado producido. |
+| Repetir llamadas indefinidamente ante errores. | Definir un límite de pasos, reintentos y condición de parada. |
+| Asumir que una descripción de herramienta restringe realmente el acceso. | Aplicar la restricción en el código y en el sistema operativo. |
 
 #### 💡 Resumen
 
-El candidato debe satisfacer tarea, permisos, licencia y equipo. El diseño mantiene pesos en una carpeta compartida, ignorada por Git, y los arneses llaman a un endpoint local.
+Un agente nace cuando una aplicación organiza un ciclo y conecta salidas del modelo con herramientas reales. El programa, no el texto generado, ejecuta y controla esa acción.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Hardware y memoria](Hardware-y-familias-de-modelos#51-cpu-gpu-ram-vram-y-transferencia-de-datos) | Explica por qué el archivo no representa el uso completo. |
-| [Modelos locales](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/repo/modelos/README.md) | Describe el almacén, candidato y TODO de instalación; la página se mantiene también en el repositorio de prácticas. |
+| [Qué hace un modelo y qué aporta un runtime](Uso-de-IA-y-agentes#12-qué-hace-un-modelo-y-qué-aporta-un-runtime) | Explica por qué una salida no modifica por sí sola el ordenador. |
+| [Herramientas y APIs](#51-herramientas-y-apis-diseñadas-para-una-tarea) | Detalla contratos y validación de funciones disponibles al agente. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Ollama: Qwen3.5 library](https://ollama.com/library/qwen3.5) | Tamaños de variantes publicadas y método de ejecución. |
-| [Qwen3.5-4B model card](https://huggingface.co/Qwen/Qwen3.5-4B) | Licencia, arquitectura y capacidades declaradas por sus autores; benchmarks son reportados por el equipo del modelo. |
-| [Ollama FAQ: model storage](https://github.com/ollama/ollama/blob/main/docs/faq.mdx#where-are-models-stored) | Ruta y variable `OLLAMA_MODELS`. |
-| [Ollama GPU support](https://github.com/ollama/ollama/blob/main/docs/gpu.mdx) | Backends AMD y soporte adicional Vulkan vigente al revisar. |
+| [Ollama: tool calling](https://docs.ollama.com/capabilities/tool-calling) | El ejemplo recibe una llamada, ejecuta la función en la aplicación, agrega el resultado y vuelve a consultar al modelo. |
+| [OpenAI: Building agents](https://developers.openai.com/api/docs/guides/agents) | Componentes y patrones de agentes con herramientas y control de flujo. |
 
-### 6.2. Instalación y primera tarea controlada
+### 3.2. Acceso al espacio de trabajo y modificación de archivos
 
-Instalar significa poner runtime y pesos a disposición; configurar el agente significa decidir qué contexto y herramientas recibirá. La práctica debe fijar versión y comprobar la ruta antes de dar acceso a datos o acciones.
+Un agente puede modificar un archivo solo si alguna herramienta tiene acceso de escritura y el arnés la ejecuta. Para comprender el efecto hay que seguir una cadena observable: archivo seleccionado, ruta permitida, lectura, propuesta, diff, aprobación o escritura y comprobación posterior. La salida «he actualizado el archivo» no prueba que exista un cambio.
 
-#### Preparación del entorno
+#### De leer a escribir
 
-La guía reproducible incluirá sistema operativo, runtime y versión, modelo y cuantización, almacenamiento, contexto, API local y comandos para consultar estado y detener el servidor. No se almacenarán pesos en Git ni se usarán secretos. La guía comprobará licencia y origen del archivo antes de la descarga.
+Empezaremos con una herramienta que lea exclusivamente una carpeta de ejercicios con datos sintéticos. Después añadiremos una función de propuesta de cambio que genere un diff sin escribir. Solo tras revisar ese comportamiento se considerará una escritura restringida a un archivo de copia. Para cada intento se verifican ruta, tamaño/tipo permitido, resultado de sistema y contenido final.
 
-Se usará un directorio de prueba con datos ficticios y permisos limitados. Primera interacción: pregunta sin herramientas; después, lectura de un archivo permitido; por último, una escritura reversible solo si se aprueba y puede revisarse. Se registrará qué acciones fueron posibles.
+La protección debe aplicarse fuera del modelo: normalizar rutas y comprobar que quedan dentro del workspace, limitar tipos de operación, evitar que enlaces simbólicos salgan de la raíz permitida cuando corresponda, y rechazar destinos no esperados. Una interfaz de aprobación sirve para mantener a la persona en el ciclo, pero no sustituye restricciones técnicas. Mantener el diff y una copia de prueba permite explicar exactamente qué cambió y revertirlo.
 
-#### Verificación y desinstalación
+En Codex usaremos un repositorio de práctica sin datos reales. La extensión presenta cambios en su flujo de revisión; observaremos propuesta, diff y aplicación, y comprobaremos el resultado directamente. La prueba local seguirá la misma tarea, primero en modo lectura y luego con la herramienta que aprobemos.
 
-Se confirma identidad y tamaño del modelo, respuesta básica, memoria, backend y logs. Se mide el estado del servicio y se detiene el modelo para liberar RAM. La guía indicará cómo eliminar pesos y configuración sin borrar accidentalmente otros modelos ni datos del sistema.
-
-#### TODO
-
-> TODO — Instalación controlada: configurar `OLLAMA_MODELS` hacia `repo/modelos/almacen`, descargar el modelo aprobado, probar una petición local, registrar memoria/backend y retirar el modelo de forma reversible. La configuración exacta se definirá después de aprobar el diseño práctico.
-
-> TODO — Prueba de lectura/escritura: leer un archivo ficticio y modificar una copia bajo confirmación; observar logs y diff. Enseñará permisos efectivos y recuperación.
-
-> TODO — Vídeo opcional: guion para que el usuario muestre instalación, consulta y permisos en el sistema real, ocultando rutas o datos sensibles que no quiera compartir.
+> TODO — Código principal: implementar primero lectura bajo una ruta de prueba y luego una edición de copia con validación de ruta, diff y registro. Ejecutar los mismos casos en Codex y el agente local para ver qué cambio llegó al disco.
+>
+> TODO — Recurso visual principal: mostrar la frontera workspace/ordenador y la secuencia lectura → propuesta → aprobación → escritura → verificación.
+>
+> TODO — Vídeo principal: el usuario graba la revisión de un diff, la aprobación y la comprobación del archivo final en los dos entornos.
 
 #### ⚠️ Errores frecuentes
 
-| Error frecuente | Cómo reconocerlo o corregirlo |
+| Error frecuente | Cómo corregirlo |
 |---|---|
-| Seguir comandos de instalación sin revisar origen/versión. | Preferir documentación oficial y fijar versión cuando sea posible. |
-| Exponer la API local a toda la red por comodidad. | Mantener loopback y verificar configuración de escucha. |
-| Dar acceso real antes de probar lectura básica. | Usar carpeta ficticia, permisos mínimos y acciones reversibles. |
-| Dejar pesos enormes dentro del historial Git. | Excluir almacén y confirmar `git status` antes de commit. |
+| Confundir un parche escrito en la conversación con una edición aplicada. | Inspeccionar diff y leer de nuevo el archivo desde disco. |
+| Confiar solo en una instrucción tipo «no edites fuera de esta carpeta». | Validar rutas en el código y limitar permisos del proceso. |
+| Probar escritura en el repositorio de trabajo real. | Usar una copia desechable y datos ficticios. |
+| Revisar solo la petición y no el resultado posterior. | Verificar el archivo, ejecutar la comprobación acordada y registrar fallos. |
 
 #### 💡 Resumen
 
-La instalación debe ser reproducible, acotada y reversible. Primero se comprueba inferencia sin herramientas; después se añade acceso controlado y se observa el efecto real.
+Acceso al ordenador es una capacidad externa suministrada por herramientas. La seguridad y la explicación dependen de comprobar las rutas, el diff, la autorización y el estado después de la operación.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [APIs y credenciales](Uso-de-IA-y-agentes#31-terminal-archivos-apis-y-credenciales) | Explica la llamada al servidor local y los límites de acceso. |
-| [Privacidad e inyección](Evaluacion-y-automatizacion#82-privacidad-inyección-de-instrucciones-y-permisos) | Añade pruebas de contenido hostil y permisos. |
+| [Ventana de contexto frente a contexto gestionado](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Contrasta datos incluidos en el prompt con datos que una herramienta lee. |
+| [Terminal, permisos y supervisión](#33-terminal-permisos-y-supervisión) | Amplía las restricciones de otras acciones del sistema. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Ollama API introduction](https://github.com/ollama/ollama/blob/main/docs/api/introduction.mdx) | Base local de API y diferencias con cloud. |
-| [Ollama FAQ](https://github.com/ollama/ollama/blob/main/docs/faq.mdx) | Contexto, almacenamiento y variables del runtime. |
-| [Qwen3.5-4B model card](https://huggingface.co/Qwen/Qwen3.5-4B) | Artefactos, licencia y configuración del modelo. |
+| [Codex IDE extension](https://developers.openai.com/codex/ide) | El IDE muestra cambios para inspección junto al código y permite continuar la revisión. |
+| [MCP Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Consentimiento, control de datos y precauciones para herramientas con acceso a datos o ejecución. |
 
-### 6.3. Programación y vida cotidiana con el agente local
+### 3.3. Terminal, permisos y supervisión
 
-El agente local y Codex deben recibir tareas comparables, no necesariamente idénticas en herramientas o acceso. Se usa el mismo corpus ficticio, instrucciones base y rúbrica cuando sea posible; cualquier diferencia de entorno se registra para no atribuirla al modelo sin evidencia.
+Una herramienta de terminal puede invocar procesos y combinar operaciones; por eso una instrucción de lenguaje natural no es una frontera de seguridad suficiente. El arnés define qué comandos están disponibles, con qué argumentos, directorio, variables, red y permisos. El sistema operativo y el sandbox limitan además los recursos que el proceso puede tocar.
 
-#### Escenarios
+Para cada prueba se debe saber qué proceso se ejecuta, con qué identidad, qué directorio usa, si puede escribir, acceder a la red o leer secretos, y qué registro queda. La primera práctica se limita a comandos de inspección inofensivos dentro de un contenedor o workspace desechable. Se añade una operación de escritura solo cuando se conoce el efecto y existe recuperación.
 
-- **Programación:** explorar un proyecto pequeño, reproducir un fallo y proponer un cambio acotado. Se compara diff, pruebas y revisión humana.
-- **Uso cotidiano:** sintetizar notas o un CSV ficticio. Se comprueban cifras, citas internas y elementos desconocidos.
+Las aprobaciones se tratan como decisiones visibles: mostrar comando y propósito antes de permitir una acción sensible; diferenciar lectura, edición, ejecución, red y borrado. Una acción aprobada no se considera correcta por defecto: se verifica la salida y el estado. Codex se observa con la política disponible en la sesión real; no se generaliza desde un único nivel de aprobación.
 
-El agente local puede ejecutar más lentamente, dar respuestas menos fiables o fallar en llamadas estructuradas. Esos resultados son parte del aprendizaje: se registran intervenciones, reintentos, herramientas y fallos, sin ocultarlos.
-
-> TODO — Dos escenarios reproducibles: preparar repositorio de práctica y conjunto de datos ficticios con rúbrica común para Codex y agente local. Mostrará resultados comparables y diferencias de acceso.
-
-> TODO — Registro de ejecución: guardar tiempo, recursos, acciones, intervención y fallos para alimentar la evaluación del apartado 8 y el Trabajo Final.
+> TODO — Código principal: añadir al arnés una herramienta de ejecución acotada a comandos inocuos y un registro saneado de argumentos, salida y código de retorno; compararla con la actividad de Codex en un entorno de prueba.
+>
+> TODO — Recurso visual principal: tabla o esquema de capacidades (leer, escribir, ejecutar, red, secretos), alcance de permiso, aprobación y forma de recuperación.
 
 #### ⚠️ Errores frecuentes
 
-| Error frecuente | Cómo reconocerlo o corregirlo |
+| Error frecuente | Cómo corregirlo |
 |---|---|
-| Usar tarea distinta en cada sistema. | Conservar el mismo objetivo, entrada y criterios; documentar diferencias inevitables. |
-| Declarar ganador por una salida atractiva. | Aplicar rúbrica y verificación independiente a todos los casos. |
-| Omitir reintentos e intervención humana. | Contabilizar acciones manuales y rondas hasta el resultado. |
-| Confundir privacidad local con rendimiento o calidad. | Medir esas dimensiones por separado. |
+| Permitir shell general cuando basta una operación específica. | Exponer funciones pequeñas con argumentos validados. |
+| Tratar aprobación humana como reemplazo de sandbox. | Combinar aprobación informada con límites técnicos. |
+| Devolver al modelo secretos o todo el entorno de ejecución. | Filtrar resultados y no exponer credenciales que la tarea no necesita. |
+| Suponer que comando terminado significa tarea correcta. | Inspeccionar código de salida, archivos afectados y criterio de aceptación. |
 
 #### 💡 Resumen
 
-La comparación compartida requiere entradas, criterios y condiciones documentadas. Calidad, tiempo, recursos, acceso e intervención son dimensiones distintas.
+Una terminal abre un ámbito de efectos mucho mayor que una respuesta textual. Diseñar permisos mínimos, registrar acciones y verificar el resultado hace posible explicar y controlar su uso.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Codex en tarea cotidiana](#53-codex-en-una-tarea-cotidiana-documentada) | Define el lado Codex de los casos compartidos. |
-| [Evaluación del sistema](Evaluacion-y-automatizacion#81-calidad-tiempo-coste-y-uso-de-recursos) | Reúne mediciones y criterios comparativos. |
+| [MCP y capacidades](#52-mcp-clientes-servidores-y-capacidades) | Aplica controles parecidos a herramientas conectadas mediante un protocolo. |
+| [Privacidad y límites de acción](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción) | Reúne límites de confianza y protección de datos. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Ollama: tool support](https://ollama.com/blog/tool-support) | Interfaz de tool calling en aplicaciones Ollama; la ejecución depende del cliente. |
-| [OpenAI Codex](https://developers.openai.com/learn/codex) | Producto y opciones de Codex a verificar en la versión usada. |
+| [Codex IDE extension](https://developers.openai.com/codex/ide) | Documenta el flujo de trabajo de Codex dentro del editor y la revisión local de cambios. |
+| [MCP Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Riesgos por exposición de datos y ejecución arbitraria, y la necesidad de control del usuario. |
 
-### 💡 Ideas clave
+### 💡 Ideas clave del apartado
 
-- El modelo local, runtime y agente son piezas distintas con permisos propios.
-- Un modelo compartido permite que todos los arneses prueben la misma base y comparen cambios del sistema.
-- La evaluación debe registrar diferencias de acceso, rendimiento e intervención humana.
+- La herramienta ejecuta una acción; el modelo únicamente puede solicitarla dentro del formato que recibe.
+- Contexto y permisos deciden qué datos y efectos están al alcance del agente.
+- Diferenciar petición, aprobación, ejecución y verificación permite explicar cómo un agente cambia el ordenador.
+
+## 4. Instrucciones de proyecto y skills
+
+¿Cómo se guía un agente en tareas repetibles y qué diferencia hay entre una guía y una capacidad? Las instrucciones de proyecto establecen contexto durable; una skill empaqueta un procedimiento que puede cargarse cuando conviene. Ni una ni otra otorgan por sí solas acceso al sistema.
+
+### 🧠 Mapa del apartado
+
+```mermaid
+flowchart LR
+    I["Instrucciones del proyecto"] --> S["Skill relevante"]
+    S --> T["Herramientas disponibles"]
+    T --> V["Verificación del resultado"]
+    click I "#41-instrucciones-persistentes-y-contexto-de-proyecto" "Instrucciones persistentes"
+    click S "#42-skills-procedimientos-reutilizables" "Skill"
+    click T "#51-herramientas-y-apis-diseñadas-para-una-tarea" "Herramientas"
+    click V "Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades" "Verificar"
+```
+
+### 4.1. Instrucciones persistentes y contexto de proyecto
+
+Una instrucción persistente describe metas, convenciones o restricciones que interesa aplicar en más de una petición. En un repositorio puede indicar su propósito, estilo, cómo ejecutar validaciones y qué zonas evitar. La instrucción se vuelve efectiva solo si el arnés la descubre y la añade al contexto en el momento oportuno.
+
+No hay un único mecanismo universal. Codex reconoce `AGENTS.md` como archivo de guía y puede incorporar instrucciones del repositorio; para el arnés local tendremos que programar explícitamente la lectura, precedencia, límites de tamaño y presentación de archivos. Registraremos qué instrucciones recibió cada sistema, en vez de asumir que el nombre de un archivo produce comportamiento por sí mismo.
+
+Las instrucciones también pueden entrar en conflicto o quedar obsoletas. Se mantienen breves, se sitúan en el nivel correcto y se prueban con un caso normal y otro límite. Una regla como «no cambies archivos generados» debe contrastarse observando los cambios, pero la protección de una ruta sensible debe reforzarse con permisos externos y no descansar solo en el texto.
+
+> TODO — Código principal: añadir al arnés local una carga trazable de instrucciones del proyecto, comparar con y sin archivo en la misma tarea y registrar el contenido realmente incluido; repetir con Codex y revisar qué guía carga.
+>
+> TODO — Recurso visual principal: representar la relación entre petición, instrucciones persistentes, archivos de contexto y herramientas, marcando qué elementos son reglas y cuáles son datos.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Creer que `AGENTS.md` modifica el modelo. | Explicar que el producto puede leerlo e incluir su contenido en el contexto. |
+| Guardar demasiadas reglas en un único archivo. | Dividir por alcance y cargar instrucciones pertinentes, comprobando precedencia real. |
+| Usar instrucciones como único control de permisos. | Restringir las herramientas y el sistema de archivos externamente. |
+
+#### 💡 Resumen
+
+Las instrucciones son contexto que la aplicación aporta al modelo; no modifican pesos ni implementan herramientas. El comportamiento depende de cómo y cuándo el arnés las carga.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Prompts y salidas comprobables](Uso-de-IA-y-agentes#21-instrucciones-prompts-y-salidas-comprobables) | Conecta instrucciones persistentes con peticiones de una tarea. |
+| [Skills](#42-skills-procedimientos-reutilizables) | Describe cómo empaquetar un procedimiento especializado. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Codex: IDE extension](https://developers.openai.com/codex/ide) | Contexto de archivos y selecciones que puede añadirse desde el editor. |
+| [OpenAI Cookbook: workflows with Codex](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) | Uso de instrucciones `AGENTS.md` y contexto de proyecto como parte del flujo Codex; separa guía necesaria de convenciones recomendadas. |
+
+### 4.2. Skills: procedimientos reutilizables
+
+Una skill es un paquete de instrucciones y recursos para un procedimiento que puede repetirse. La especificación Agent Skills define una carpeta con un `SKILL.md` obligatorio y recursos opcionales como scripts, referencias o assets. Los metadatos describen el nombre y cuándo usarla. Algunos agentes cargan primero una descripción y solo leen el resto si la tarea resulta pertinente; esa carga progresiva debe comprobarse en la implementación concreta.
+
+Una skill no es lo mismo que una herramienta. Puede explicar qué pasos seguir y cómo usar una herramienta disponible, pero no crea el código ejecutable que abre un archivo ni autoriza su uso. Puede incluir scripts auxiliares, pero estos siguen necesitando un entorno que los ejecute. También puede contener instrucciones maliciosas o scripts dañinos; una skill descargada se inspecciona antes de habilitarla.
+
+En el agente local construiremos una forma explícita de descubrir una skill de ejemplo, cargar sus instrucciones y asociarlas con una tarea. En Codex comprobaremos qué soporte ofrece la versión disponible y cómo se carga una skill. Cuando no exista equivalencia exacta, anotaremos esa diferencia y probaremos el procedimiento observable en ambos sistemas.
+
+> TODO — Código principal: crear una skill pequeña y segura para revisar notas de muestra, con metadatos y procedimiento; añadir al arnés la carga pertinente y comparar la tarea con/sin skill en local y con la función correspondiente de Codex.
+>
+> TODO — Recurso visual principal: mostrar la carga progresiva de metadatos, instrucciones y recursos opcionales, y separar skill de herramienta y permiso.
+>
+> TODO — Vídeo principal: guion para que el usuario muestre dónde reside una skill, cuándo se detecta y qué parte del procedimiento llega al modelo en los dos entornos.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Creer que una skill añade acceso a archivos o shell. | Revisar qué herramientas y permisos tiene el arnés aparte de la skill. |
+| Cargar todas las instrucciones de todas las skills en cada turno. | Probar descubrimiento y carga solo cuando sean pertinentes, si el agente lo soporta. |
+| Instalar una skill descargada sin revisar scripts ni enlaces. | Inspeccionar procedencia, contenido, permisos y dependencias antes de usarla. |
+| Confundir los metadatos de una skill con una garantía de que se activó. | Registrar en la ejecución si fue detectada y qué contenido se cargó. |
+
+#### 💡 Resumen
+
+Las skills empaquetan procedimientos y recursos; las herramientas ejecutan acciones. El soporte de descubrimiento y carga depende del arnés y debe hacerse visible en la prueba.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Instrucciones persistentes](#41-instrucciones-persistentes-y-contexto-de-proyecto) | Compara reglas generales de proyecto con procedimientos especializados. |
+| [MCP](#52-mcp-clientes-servidores-y-capacidades) | Conecta capacidades externas que una skill puede enseñar a combinar. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Agent Skills: especificación](https://agentskills.io/specification) | Estructura de carpetas, campos de `SKILL.md` y carga progresiva de skills. |
+| [OpenAI: Skills](https://developers.openai.com/plugins/concepts/skills) | Skills como carpetas de instrucciones y recursos para flujos repetibles en ChatGPT y Codex. |
+
+### 💡 Ideas clave del apartado
+
+- Las instrucciones y skills orientan el uso; las herramientas hacen acciones.
+- La carga de contexto es responsabilidad del arnés y debe verificarse por producto.
+- Reutilizar instrucciones no elimina la revisión de permisos, procedencia o efectos.
+
+## 5. Herramientas, APIs y MCP
+
+¿Cómo se conectan capacidades fuera del modelo y qué normaliza MCP? Primero construiremos una herramienta local acotada; después veremos cómo un protocolo permite que hosts y servidores presenten herramientas, recursos y prompts de forma interoperable.
+
+### 🧠 Mapa del apartado
+
+```mermaid
+flowchart LR
+    D["Definir herramienta y esquema"] --> X["Validar llamada local"]
+    X --> M["Conectar por MCP"]
+    M --> P["Aplicar permisos y comprobar"]
+    click D "#51-herramientas-y-apis-diseñadas-para-una-tarea" "Diseñar una herramienta"
+    click X "#51-herramientas-y-apis-diseñadas-para-una-tarea" "Validar llamada"
+    click M "#52-mcp-clientes-servidores-y-capacidades" "MCP"
+    click P "#52-mcp-clientes-servidores-y-capacidades" "Permisos"
+```
+
+### 5.1. Herramientas y APIs diseñadas para una tarea
+
+Una herramienta expone una operación con nombre, descripción, argumentos y resultado. El esquema permite al cliente y al modelo entender la forma de una solicitud, pero no hace que esa solicitud sea válida ni segura. El ejecutor debe comprobar tipos, rangos, rutas, permisos y consecuencias antes de hacer trabajo externo.
+
+En una herramienta local podemos empezar por una consulta determinista, como sumar registros de un CSV ficticio o devolver la lista de archivos de un directorio autorizado. El modelo decide si solicita la operación; la aplicación revisa los argumentos, la ejecuta y devuelve un resultado limitado. Al introducir una API remota deben añadirse autenticación, manejo de fallos y control de qué datos abandonan el equipo. Las credenciales se mantienen en el componente ejecutor, no se copian al prompt ni se muestran en logs.
+
+Ollama permite incluir definiciones de herramientas en la petición de chat y puede devolver `tool_calls`. Su API no sustituye la función del arnés: el programa que recibe la llamada decide si está permitida, ejecuta la operación y envía el resultado. En Codex observaremos herramientas disponibles desde su producto, sin asumir que una solicitud visible revela todos sus detalles internos.
+
+> TODO — Código principal: implementar una herramienta local determinista de solo lectura para datos ficticios, con esquema, validación, errores y salida acotada; comparar la solicitud y el resultado en el arnés local y Codex.
+>
+> TODO — Recurso visual principal: diagramar modelo → solicitud estructurada → validador → herramienta → resultado, separando las decisiones del modelo y de la aplicación.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Pensar que un esquema valida semánticamente todos los argumentos. | Validar además límites, rutas y coherencia en el ejecutor. |
+| Dar una herramienta general cuando basta una función pequeña. | Reducir operaciones y argumentos al mínimo de la tarea. |
+| Incluir una API key en instrucciones para que el modelo la copie. | Guardar el secreto en el ejecutor e impedir que aparezca en contexto y logs. |
+| Confundir llamada solicitada con efecto realizado. | Registrar salida de herramienta y confirmar el estado resultante. |
+
+#### 💡 Resumen
+
+Una herramienta conecta una solicitud con una función que el programa ejecuta. Esquema, permisos, validación y manejo de errores pertenecen a la integración, no quedan garantizados por el modelo.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Bucle del agente](#31-bucle-del-agente-y-llamadas-a-herramientas) | Integra herramienta y respuesta dentro de una interacción. |
+| [MCP](#52-mcp-clientes-servidores-y-capacidades) | Estandariza parte de la conexión entre aplicaciones y servicios. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Ollama: tool calling](https://docs.ollama.com/capabilities/tool-calling) | Esquemas de herramientas, respuesta con llamada y devolución del resultado al modelo. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campo `tools` opcional y estructura de petición/respuesta de chat. |
+
+### 5.2. MCP: clientes, servidores y capacidades
+
+MCP (Model Context Protocol) define un protocolo abierto para conectar aplicaciones que usan LLM con fuentes de datos y herramientas. En la especificación 2025-11-25, el host es la aplicación, el cliente es el conector MCP dentro del host y el servidor proporciona capacidades. El protocolo define mensajes JSON-RPC y negociación de capacidades; no define por sí mismo el criterio de respuesta del modelo ni reemplaza los permisos del sistema.
+
+Los servidores pueden exponer **tools**, **resources** y **prompts**. En términos pedagógicos: una tool ofrece una operación que el modelo puede solicitar; un resource ofrece datos que el host decide proporcionar; un prompt es una plantilla reutilizable que el usuario puede escoger. La aplicación decide qué servidores conecta, qué datos comparte y qué acciones permite. Diferentes clientes pueden soportar un conjunto distinto de capacidades o transportes.
+
+Construiremos un servidor MCP local de solo lectura para un conjunto ficticio de datos y conectaremos el cliente de nuestro arnés. Compararemos lo que sabe hacer el modelo directo sin conexión, lo que añade el cliente MCP local y lo que se observa en Codex cuando una conexión MCP equivalente está disponible. La documentación de Codex indica conexión a servidores MCP desde CLI o extensión IDE; la configuración efectiva se comprobará durante la práctica.
+
+MCP no hace confiable un servidor. Una herramienta MCP puede acceder a datos o ejecutar código; se revisa el origen, implementación, permisos, transporte y argumentos. La persona debe entender qué comparte con el servidor y qué operación está autorizando.
+
+> TODO — Código principal: crear un servidor MCP local de solo lectura sobre datos sintéticos y añadirlo al arnés propio; inspeccionar descubrimiento, llamada, resultado y validación. Repetir una consulta equivalente en Codex con un servidor de prueba si la versión lo permite.
+>
+> TODO — Recurso visual principal: dibujar host, cliente, servidor y los tres tipos de capacidad, mostrando la frontera de datos y permisos.
+>
+> TODO — Vídeo principal: el usuario graba cómo se habilita un servidor local de prueba y muestra qué operación se anuncia, solicita y ejecuta en cada entorno.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Decir que MCP es el modelo o el arnés completo. | Describirlo como protocolo de conexión entre host/cliente y servidores. |
+| Pensar que MCP garantiza confianza o seguridad de un servidor. | Revisar el servidor y sus permisos como código externo. |
+| Tratar tools, resources y prompts como la misma cosa. | Distinguir quién inicia y qué tipo de capacidad ofrece cada primitiva. |
+| Conectar muchos servidores sin observar datos y alcance. | Añadir uno cada vez y revisar la lista de capacidades y permisos. |
+
+#### 💡 Resumen
+
+MCP normaliza una parte de la comunicación con servidores y capacidades externas. El host y sus controles siguen determinando qué se comparte y qué acciones se autorizan.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Herramientas y APIs](#51-herramientas-y-apis-diseñadas-para-una-tarea) | Prepara el concepto de operación que el modelo puede solicitar. |
+| [Privacidad y límites de acción](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción) | Aplica la revisión de confianza a servidores y datos externos. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [MCP: especificación 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25) | Roles host/cliente/servidor, JSON-RPC, tools, resources, prompts y principios de seguridad. |
+| [MCP Python SDK: primeros pasos](https://py.sdk.modelcontextprotocol.io/get-started/first-steps/) | Ejemplo de implementación y diferencia funcional entre tools, resources y prompts. |
+| [OpenAI: Docs MCP](https://developers.openai.com/learn/docs-mcp) | La documentación actual indica cómo añadir servidores MCP a Codex CLI o IDE. |
+
+### 💡 Ideas clave del apartado
+
+- Tools exponen acciones; resources exponen información; prompts ofrecen plantillas.
+- El runtime puede transportar tool calling, pero el ejecutor realiza el trabajo.
+- MCP facilita conexiones compatibles sin eliminar la responsabilidad de revisar servidores y permisos.
+
+## 6. Comunicación y delegación entre agentes
+
+¿Cuándo conviene dividir un trabajo y qué deben intercambiar sus partes? Varios prompts a un modelo no forman necesariamente un sistema multiagente: hace falta coordinación explícita, tareas acotadas, mensajes/resultados y una política para sintetizar y verificar. Construiremos una versión local para observar todo el flujo.
+
+### 🧠 Mapa del apartado
+
+```mermaid
+flowchart LR
+    U["Tarea principal"] --> C["Coordinador divide"]
+    C --> A["Agente analista"]
+    C --> R["Agente revisor"]
+    A --> C
+    R --> C
+    C --> V["Síntesis y verificación"]
+    click C "#61-roles-mensajes-estado-y-síntesis" "Definir coordinación"
+    click A "#62-construir-una-colaboración-local-y-medir-su-coste" "Ejecutar roles"
+    click R "#62-construir-una-colaboración-local-y-medir-su-coste" "Revisar resultado"
+    click V "#62-construir-una-colaboración-local-y-medir-su-coste" "Medir y sintetizar"
+```
+
+### 6.1. Roles, mensajes, estado y síntesis
+
+En un flujo coordinado, una tarea principal se divide en encargos que pueden ejecutarse con independencia suficiente. Cada agente recibe una pregunta delimitada, el contexto necesario, herramientas explícitas y un formato de resultado. Un coordinador recoge las respuestas, gestiona errores o conflictos y produce una síntesis que debe verificar.
+
+Los canales de comunicación pueden ser mensajes directos, resultados de tareas o estado compartido. El diseño debe controlar quién conoce qué información, si varios participantes modifican los mismos archivos, cuándo espera el coordinador y qué hace si una respuesta falta o contradice otra. Compartir todo el contexto aumenta costo y puede exponer datos innecesarios; compartir demasiado poco produce respuestas fuera de alcance.
+
+Un caso sencillo consiste en pedir a un rol que localice afirmaciones en una colección de notas y a otro que revise si cada afirmación tiene evidencia. La prueba de agente único sirve de referencia. Codex se evaluará según las funciones de delegación que estén disponibles en la experiencia concreta; no asumiremos que la extensión IDE use la misma arquitectura que un ejemplo de Agents API.
+
+> TODO — Código principal: diseñar un pequeño intercambio de mensajes con dos roles (analizar y revisar), tareas delimitadas, esquema de resultado y registro de síntesis; compararlo con la ejecución individual y las funciones de delegación visibles en Codex.
+>
+> TODO — Recurso visual principal: mostrar qué contexto recibe cada rol, qué devuelve y cómo el coordinador resuelve una discrepancia antes de responder.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Crear subagentes para trabajo secuencial o trivial. | Probar primero un agente y delegar solo tareas independientes que justifiquen el costo. |
+| Dar a cada rol un objetivo vago. | Definir pregunta, límites, evidencia esperada y formato de salida. |
+| Combinar respuestas sin comprobar contradicciones. | Mantener fuentes/resultados y verificar síntesis contra la entrada original. |
+| Suponer que agentes separados tienen memoria compartida. | Declarar explícitamente qué estado se transmite y cómo. |
+
+#### 💡 Resumen
+
+La colaboración requiere coordinación programada y contratos claros. Un agente principal debe recoger resultados, manejar errores y verificar la síntesis, no limitarse a concatenar respuestas.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Comparación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Mide el costo y la calidad respecto a un agente individual. |
+| [Contexto gestionado](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Explica cómo se prepara y acota el contexto de cada rol. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Delegación, contexto independiente, comunicación y síntesis; advierte que coordinación también tiene costo. |
+| [OpenAI Agents: orchestration and handoffs](https://developers.openai.com/api/docs/guides/agents/orchestration) | Distingue delegación con transferencia de control y agentes como herramientas. |
+
+### 6.2. Construir una colaboración local y medir su coste
+
+El prototipo local partirá del mismo runtime y modelo elegidos en el apartado 1. Para el aprendizaje, dos roles pueden ser dos instancias del mismo modelo con instrucciones y contextos distintos; no se debe confundir separación de rol con diversidad de capacidad. El coordinador decide tareas, invoca cada participante, persiste resultados y entrega una síntesis al usuario.
+
+Primero se comparará trabajo individual con una división secuencial simple. La ejecución paralela se considerará solo si las subtareas son independientes y el runtime permite gestionar varias llamadas sin exceder recursos del equipo. En ambos casos se medirán calidad, tiempo, tokens cuando estén disponibles, duplicación, consumo, errores y trabajo de revisión. Si Codex permite delegación en la configuración usada, se compara el comportamiento observable; si no, se registra esa limitación y se contrasta con su ejecución de agente único sin inventar equivalencias.
+
+Un segundo agente no hace más fiable automáticamente al primero. Puede repetir la misma equivocación, recibir datos incompletos o devolver una síntesis incorrecta. Las comprobaciones deben anclarse en evidencia externa: archivo de origen, cálculo determinista o criterio de aceptación.
+
+> TODO — Código principal: construir un coordinador local con dos roles acotados, límite de llamadas y mensajes registrados; ejecutar la tarea como agente único y como flujo delegado, y comparar con Codex en la modalidad documentada.
+>
+> TODO — Recurso visual principal: tabla/gráfica creada con resultados medidos de calidad, tiempo, recursos y revisión para cada configuración.
+>
+> TODO — Vídeo principal: el usuario muestra una tarea dividida, el traspaso de resultados, la revisión de síntesis y la comparación con Codex.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Ejecutar todas las subtareas en paralelo sin revisar dependencias. | Dibujar dependencias y paralelizar solo ramas independientes. |
+| Dejar que varios agentes escriban el mismo archivo a la vez. | Separar artefactos o serializar las ediciones con integración revisada. |
+| Ignorar el consumo de recursos de varias llamadas locales. | Medir RAM, tiempo y carga; detener concurrencia si no compensa. |
+| Llamar «consenso» a dos respuestas idénticas. | Comprobar si la evidencia es independiente y si el método encuentra errores reales. |
+
+#### 💡 Resumen
+
+El flujo multiagente local se construye con código de coordinación y un modelo que puede compartirse. Solo se conserva si las pruebas demuestran una mejora suficiente frente al caso simple.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Bucle del agente](#31-bucle-del-agente-y-llamadas-a-herramientas) | Reutiliza el ciclo de llamada y ejecución para cada agente. |
+| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define las métricas y tareas para decidir si delegar compensa. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Beneficios potenciales, condiciones de uso y costos de coordinación multiagente. |
+| [Codex IDE extension](https://developers.openai.com/codex/ide) | Describe el flujo IDE y la posibilidad de delegar trabajos más largos a Codex web; no especifica equivalencia con una orquestación local. |
+
+### 💡 Ideas clave del apartado
+
+- La comunicación entre agentes es un protocolo de aplicación: mensajes, tareas, estado, resultados y control.
+- Roles distintos sobre el mismo modelo no crean por sí mismos independencia ni más precisión.
+- Se delega cuando la separación aporta calidad o tiempo suficiente para justificar coordinación y cómputo.
 
 ---
 
 ## 🧭 Navegación
 
-- ⬅️ [Uso de IA y agentes](Uso-de-IA-y-agentes)
-- ➡️ [Decisión, automatización y evaluación](Evaluacion-y-automatizacion)
+- ⬅️ [Modelo y contexto](Uso-de-IA-y-agentes)
+- ➡️ [Evaluación y Trabajo Final](Evaluacion-y-automatizacion)
 - 🏠 [Inicio de esta wiki](Home)
