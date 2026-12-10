@@ -35,6 +35,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. Las func
 
   - [1.5. Servir un modelo: APIs, streaming y rendimiento](#15-servir-un-modelo-apis-streaming-y-rendimiento)
 
+  - [1.6. Optimización avanzada de inferencia y escalado](#16-optimización-avanzada-de-inferencia-y-escalado)
+
 - [2. Prompts, tokens y ventana de contexto](#2-prompts-tokens-y-ventana-de-contexto)
 
   - [2.1. Instrucciones, prompts y salidas comprobables](#21-instrucciones-prompts-y-salidas-comprobables)
@@ -48,6 +50,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. Las func
   - [2.5. Generación, parámetros y salidas estructuradas](#25-generación-parámetros-y-salidas-estructuradas)
 
   - [2.6. Modelos multimodales: texto, imagen, audio y vídeo](#26-modelos-multimodales-texto-imagen-audio-y-vídeo)
+
+  - [2.7. Modelos de razonamiento y cómputo en inferencia](#27-modelos-de-razonamiento-y-cómputo-en-inferencia)
 
 - [3. Del modelo al agente: arnés, herramientas y cambios](Codex-y-agente-local#3-del-modelo-al-agente-arnés-herramientas-y-cambios)
 
@@ -92,17 +96,21 @@ flowchart LR
     H["Hardware y tareas"] --> M["Modelo local y runtime"]
     M --> W["Memoria y carga de pesos"]
     W --> V["Servicio y rendimiento"]
-    V --> P["Prompts, tokens y ventana"]
+    V --> I["Optimización de inferencia"]
+    I --> P["Prompts, tokens y ventana"]
     P --> G["Generación y formatos"]
     G --> MM["Multimodalidad"]
-    MM --> C["Contexto preparado por el arnés"]
+    MM --> RC["Cómputo de razonamiento"]
+    RC --> C["Contexto preparado por el arnés"]
     C --> RG["Recuperación y RAG"]
     RG --> A["Herramientas y acciones"]
     A --> SK["Skills, MCP y delegación"]
     SK --> E["Evaluación y seguridad"]
     click V "#15-servir-un-modelo-apis-streaming-y-rendimiento" "Servir y medir el modelo"
+    click I "#16-optimización-avanzada-de-inferencia-y-escalado" "Escalar la inferencia"
     click G "#25-generación-parámetros-y-salidas-estructuradas" "Controlar generación"
     click MM "#26-modelos-multimodales-texto-imagen-audio-y-vídeo" "Explorar modalidades"
+    click RC "#27-modelos-de-razonamiento-y-cómputo-en-inferencia" "Medir cómputo de inferencia"
     click RG "Codex-y-agente-local#34-recuperación-y-rag-aportar-documentos-relevantes" "Recuperar documentos"
     X["Codex en VS Code"] -. "comparación en cada etapa" .-> P
     X -.-> A
@@ -122,12 +130,14 @@ flowchart LR
     R --> M["Memoria y carga de pesos"]
     M --> B["Prueba directa local"]
     B --> V["API, streaming y medición"]
+    V --> I["Optimización y escalado"]
     B --> C["Comparación inicial con Codex"]
     click T "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Definir tareas"
     click H "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Inspeccionar el equipo"
     click R "#12-qué-hace-un-modelo-y-qué-aporta-un-runtime" "Entender las capas"
     click M "#14-memoria-de-inferencia-cuantización-y-carga-desde-disco" "Entender memoria y carga"
     click V "#15-servir-un-modelo-apis-streaming-y-rendimiento" "Servir y medir"
+    click I "#16-optimización-avanzada-de-inferencia-y-escalado" "Optimizar la inferencia"
     click B "#13-elegir-instalar-y-comprobar-la-base-local" "Probar la base local"
     click C "#13-elegir-instalar-y-comprobar-la-base-local" "Comparar con Codex"
 ```
@@ -375,6 +385,78 @@ Un servidor permite consultar el modelo desde clientes; una API define cómo se 
 | [vLLM: métricas de benchmark](https://docs.vllm.ai/en/stable/benchmarking/cli/) | Diferencias entre TTFT, ITL, TPOT, latencia y medidas de servicio. |
 | [vLLM: quickstart](https://docs.vllm.ai/en/stable/getting_started/quickstart/) | Arranque del servidor local y uso de su API desde un cliente. |
 
+### 1.6. Optimización avanzada de inferencia y escalado
+
+El rendimiento de inferencia depende de cuánto trabajo hay que hacer y de cómo el runtime organiza ese trabajo sobre CPU, GPU, memoria y red. Las técnicas avanzadas optimizan objetivos diferentes: reducir la memoria por petición, atender más peticiones, reducir el tiempo al primer token o acelerar cada token generado. No existe una opción que mejore todas las métricas a la vez.
+
+#### Programación de varias peticiones y memoria KV
+
+Con batching estático, un conjunto de peticiones se procesa como una unidad y una petición corta puede quedar esperando a la larga. El **continuous batching** vuelve a planificar el lote a medida que terminan o aparecen solicitudes. Para que las longitudes diferentes no obliguen a reservar una región contigua grande para cada caché, runtimes como vLLM administran la caché KV en bloques paginados. La paginación puede reducir fragmentación y facilitar compartir prefijos; la caché KV sigue consumiendo memoria y debe limitarse. El **chunked prefill** divide el procesamiento de prompts largos para que no acapare toda la GPU e impida avanzar peticiones que ya están generando.
+
+#### Prefill, decode y speculative decoding
+
+El **prefill** procesa los tokens de entrada y crea el estado/caché necesario. El **decode** genera tokens de salida uno tras otro. En algunos servicios se separan en grupos de máquinas diferentes (*disaggregated prefill/decode*) para dimensionar cada etapa y aislar sus cargas. Esto exige transferir estado KV entre instancias y puede ser excesivo para una sola máquina.
+
+El **speculative decoding** usa un modelo borrador o un método de propuesta para sugerir varios tokens; el modelo objetivo verifica cuáles acepta según su distribución. Cuando las propuestas coinciden con el modelo objetivo, puede aumentar la velocidad sin cambiar la distribución objetivo bajo el procedimiento de verificación compatible. El borrador ocupa recursos y no siempre se acepta lo suficiente para compensar: se mide con el modelo, hardware, tráfico y longitud de salida reales.
+
+#### Adaptadores existentes durante la inferencia
+
+Un adaptador **LoRA** entrenado guarda una actualización pequeña que se aplica a un modelo base compatible. Durante la inferencia, un runtime puede cargar uno o varios adaptadores junto con la base y seleccionar cuál usa una solicitud. Compartir la base puede ahorrar duplicar sus pesos si hay varias variantes especializadas, pero cargar y cambiar adaptadores también usa memoria y puede añadir latencia. El formato, arquitectura base y runtime deben ser compatibles. Aquí estudiaremos carga y serving de un adaptador ya preparado; cómo se entrenó pertenece a [Fundamentos y entrenamiento](Fundamentos-y-entrenamiento-de-modelos-de-IA#4-cómo-se-entrena-y-se-adapta-un-modelo).
+
+#### Ejecutar entre varias GPU o nodos
+
+| Estrategia | Qué reparte o replica | Para qué sirve y qué cuesta |
+|---|---|---|
+| Tensor parallelism | Divide operaciones/pesos dentro de capas entre GPU. | Puede hacer caber o acelerar una réplica; necesita comunicación frecuente y una interconexión adecuada. |
+| Pipeline parallelism | Coloca grupos de capas en etapas distintas. | Reparte modelos muy profundos o grandes; puede dejar etapas esperando si el pipeline no se llena. |
+| Data parallelism | Replica el modelo y procesa peticiones independientes en réplicas. | Aumenta capacidad para más solicitudes si hay memoria para cada réplica. |
+| Expert parallelism | Distribuye expertos de una arquitectura Mixture-of-Experts. | Aprovecha que cada token activa parte de los expertos; el balanceo y el tráfico entre GPU condicionan el rendimiento. |
+
+Estas formas se pueden combinar en sistemas multi-GPU y multi-nodo. Antes de distribuir, se compara con una GPU capaz de alojar el modelo: comunicación, coordinación, fallos y configuración pueden anular la ganancia. La lectura de pesos desde SSD descrita en 1.4, la cuantización y el paralelismo resuelven cuellos de botella distintos. Ninguna permite deducir rendimiento solo a partir del tamaño del checkpoint.
+
+Para el itinerario local basta con comprender las métricas y medir optimizaciones que soporte el runtime y el hardware escogido. El diagrama de sistemas grandes enseña la arquitectura, pero no se presentará como práctica local si no hay los aceleradores necesarios.
+
+> TODO — Código/configuración principal: perfilar una generación antes y después de activar una función de batching, speculative decoding o caché que soporte el runtime elegido; informar hardware, concurrencia, tokens de entrada/salida, memoria, latencia y posibles diferencias de rendimiento.
+>
+> TODO — Recurso visual principal: animar peticiones que entran y salen del continuous batch, asignación de bloques KV, etapas prefill/decode y un borrador de tokens verificado por el modelo objetivo.
+>
+> TODO — Tabla/ejercicio: comparar paralelismo tensorial, pipeline, de datos y de expertos mediante diagramas y elegir una opción para escenarios de capacidad y concurrencia.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Creer que throughput alto implica baja latencia para cada petición. | Medir latencia por petición y tokens por segundo agregados, a distintas concurrencias. |
+| Suponer que el KV cache desaparece con continuous batching. | Medir y limitar memoria KV por secuencia y por servidor. |
+| Activar speculative decoding sin revisar tasa de aceptación. | Comparar latencia, memoria y distribución/salida sobre las tareas reales. |
+| Confundir las cuatro formas de paralelismo. | Dibujar qué se divide, replica o mueve y qué comunicación introduce. |
+| Suponer que un clúster acelera una petición sin costo. | Incluir transferencia, sincronización, tamaño de lote y utilización de cada etapa. |
+| Cargar cualquier adaptador sobre cualquier checkpoint. | Comprobar arquitectura/base y versión; probar calidad, memoria y latencia tras cargarlo. |
+
+#### 💡 Resumen
+
+Los servidores modernos reorganizan la inferencia mediante batching continuo, gestión de KV, prefill/decode, especulación y paralelismo. Los adaptadores existentes pueden especializar una base compartida, con requisitos de compatibilidad. Son técnicas dependientes del workload y del hardware; se validan con latencia, rendimiento, memoria y calidad, no por el nombre de la técnica.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Memoria de inferencia](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Separa memoria de pesos, buffers y caché KV. |
+| [Caché KV](#24-compactación-caché-de-prompts-y-caché-kv) | Explica el estado de atención que el servidor administra. |
+| [Observabilidad de producción](Evaluacion-y-automatizacion#74-observabilidad-fiabilidad-y-operación-en-producción) | Reúne métricas y operación sostenida del servicio. |
+| [Ajuste y LoRA](Fundamentos-y-entrenamiento-de-modelos-de-IA#4-cómo-se-entrena-y-se-adapta-un-modelo) | Explica el entrenamiento que produce adaptadores; aquí se estudia su uso al servir. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [vLLM: características del motor](https://docs.vllm.ai/en/stable/) | PagedAttention, continuous batching, chunked prefill, speculative decoding, prefijo cacheado y paralelismo. |
+| [vLLM: speculative decoding](https://docs.vllm.ai/en/latest/features/speculative_decoding/) | Propósito, métodos, workloads donde puede ayudar y necesidad de medir aceptación/costo. |
+| [vLLM: paralelismo y escalado](https://docs.vllm.ai/en/latest/serving/parallelism_scaling/) | Estrategias de una o varias GPU/nodos y sus criterios de uso. |
+| [vLLM: serving distribuido de prefill/decode](https://docs.vllm.ai/en/latest/features/disagg_prefill/) | Separación experimental de etapas y transferencia de caché KV. |
+| [Hugging Face: PEFT en inferencia](https://huggingface.co/docs/transformers/peft) | Cargar, activar o desactivar adaptadores sobre el modelo base. |
+| [vLLM: serving de LoRA](https://docs.vllm.ai/en/latest/features/lora/) | Servir adaptadores LoRA y cargarlos dinámicamente en runtimes compatibles. |
+
 ### 💡 Ideas clave del apartado
 
 - La selección comienza en las tareas y en las limitaciones medidas del equipo.
@@ -382,6 +464,7 @@ Un servidor permite consultar el modelo desde clientes; una API define cómo se 
 - Peso del modelo, caché KV y buffers consumen memoria de manera distinta.
 - Streaming desde disco puede reducir memoria residente a cambio de más lecturas y latencia.
 - El servicio añade una interfaz de red/cliente y permite medir latencia y rendimiento sin confundirlos con calidad del modelo.
+- Las optimizaciones de serving y los adaptadores se eligen según la carga, compatibilidad y hardware; deben medirse en vez de asumirse.
 
 ## 2. Prompts, tokens y ventana de contexto
 
@@ -397,6 +480,7 @@ flowchart LR
     C --> K["Compactación y cachés"]
     K --> G["Parámetros y salidas estructuradas"]
     G --> MM["Entradas y salidas multimodales"]
+    MM --> RC["Cómputo adicional en inferencia"]
     click P "#21-instrucciones-prompts-y-salidas-comprobables" "Diseñar el prompt"
     click T "#22-tokens-y-tokenización" "Ver tokens"
     click W "#23-ventana-de-contexto-frente-a-contexto-gestionado" "Entender la ventana"
@@ -404,6 +488,7 @@ flowchart LR
     click K "#24-compactación-caché-de-prompts-y-caché-kv" "Distinguir cachés y compactación"
     click G "#25-generación-parámetros-y-salidas-estructuradas" "Controlar generación"
     click MM "#26-modelos-multimodales-texto-imagen-audio-y-vídeo" "Procesar varios tipos de contenido"
+    click RC "#27-modelos-de-razonamiento-y-cómputo-en-inferencia" "Medir cómputo en inferencia"
 ```
 
 ### 2.1. Instrucciones, prompts y salidas comprobables
@@ -681,6 +766,56 @@ Las modalidades requieren formatos y preprocesamiento específicos. Revisar qué
 | [Hugging Face: patrones de contenido de chat](https://huggingface.co/docs/transformers/chat_content_patterns) | Formatos de mensajes que combinan texto, imagen, vídeo y audio. |
 | [Hugging Face: tarea image-text-to-text](https://huggingface.co/docs/transformers/main/tasks/image_text_to_text) | Flujo de processor/modelo para recibir imagen y texto y generar una respuesta. |
 
+### 2.7. Modelos de razonamiento y cómputo en inferencia
+
+Un modelo ya contiene capacidades aprendidas en sus pesos. Además, un sistema puede asignar más cómputo durante una petición difícil: generar más tokens, explorar soluciones candidatas, buscar, llamar a una herramienta de verificación o aplicar una regla determinista. A este uso de recursos durante la inferencia se le suele llamar *test-time compute* o escalado de cómputo en inferencia. No es entrenamiento en línea ni implica que los pesos cambien después de resolver el problema.
+
+Algunos modelos y servicios ofrecen un control de **esfuerzo de razonamiento** o presupuesto de salida. El nombre, los niveles y su disponibilidad cambian por producto y versión; siempre se verifica la documentación vigente. En modelos locales se puede controlar longitud, muestreo o llamadas de un arnés, aunque esos controles no son equivalentes a un modo de razonamiento propietario. Los tokens internos que un sistema usa para razonar pueden no estar disponibles para inspección, y no deben confundirse con una explicación fiel de cómo llegó a la respuesta.
+
+#### Patrones para dedicar más cómputo
+
+- **Una generación más larga:** dar más espacio a descomposición, análisis o respuesta. Aumenta latencia y puede añadir texto inútil; más tokens no garantizan mejor respuesta.
+- **Múltiples candidatas (*best-of-N*):** generar varias soluciones y usar un verificador para elegir. El gasto puede crecer aproximadamente con el número de intentos; hace falta un criterio externo o evaluador que discrimine calidad.
+- **Self-consistency:** muestrear soluciones distintas y comparar respuestas finales o pasos verificables. El acuerdo entre muestras es una señal, no prueba de verdad, especialmente si comparten el mismo sesgo.
+- **Búsqueda o planificación:** recorrer alternativas con una puntuación o presupuesto, o descomponer preguntas en consultas; se usa en conjunto con modelos, herramientas y un arnés.
+- **Verificación ejecutable:** comprobar código, cálculos, esquemas o restricciones con pruebas deterministas cuando existan. Un verificador también puede tener errores y debe probarse.
+
+Estas estrategias se comparan con una tarea cuya respuesta pueda comprobarse, manteniendo el presupuesto de tiempo y llamadas. Evaluar solo una respuesta que “parece razonada” no permite saber si los pasos son correctos. En Codex se observarán los controles y resultados visibles; no se afirmará qué proceso interno utilizó.
+
+> TODO — Código principal: crear una prueba pequeña de una generación frente a varias candidatas con selector determinista o verificador de respuestas; registrar calidad, llamadas, tokens disponibles y latencia para distintos presupuestos.
+>
+> TODO — Recurso visual principal: comparar el costo de una generación simple, varias candidatas y una búsqueda con verificador; indicar dónde se mide resultado y dónde solo se asigna presupuesto.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Confundir cómputo de inferencia con actualización de pesos. | Identificar si cambió el modelo/checkpoint o solo el presupuesto y las llamadas de una petición. |
+| Suponer que una respuesta más larga es más correcta. | Usar una rúbrica externa y medir tasa de acierto por costo/latencia. |
+| Tratar acuerdo entre muestras como consenso independiente. | Verificar fuentes o resultados con un método que no repita el mismo sesgo. |
+| Registrar razonamiento privado como explicación probada. | Puntuar resultados verificables y guardar solo trazas necesarias y autorizadas. |
+| Comparar distintos presupuestos como si fueran la misma condición. | Informar número de generaciones, tokens, herramientas, tiempo y límites. |
+
+#### 💡 Resumen
+
+Un sistema puede invertir más recursos en inferencia mediante generación, búsqueda, herramientas y verificadores. El presupuesto adicional solo conviene si mejora una métrica de tarea lo suficiente para compensar latencia y costo; no modifica por sí mismo los pesos del modelo.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Parámetros y salidas estructuradas](#25-generación-parámetros-y-salidas-estructuradas) | Establece cómo se genera y limita una candidata. |
+| [Herramientas](Codex-y-agente-local#51-herramientas-y-apis-diseñadas-para-una-tarea) | Un agente puede consultar verificadores mediante herramientas. |
+| [Evaluación y Test-Time Compute](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Fija medidas, presupuestos y ciclos de prueba. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenAI: modelos de razonamiento](https://developers.openai.com/api/docs/guides/reasoning) | Controles y límites de los modelos de razonamiento de la API; las opciones dependen del modelo. |
+| [Snell et al., Scaling LLM Test-Time Compute (2024)](https://arxiv.org/abs/2408.03314) | Estudia presupuestos de inferencia y búsqueda/verificación en problemas con respuestas evaluables. |
+| [Yao et al., Tree of Thoughts (2023)](https://arxiv.org/abs/2305.10601) | Presenta búsqueda sobre estados intermedios como patrón de resolución, con evaluador y exploración. |
+
 ### 💡 Ideas clave del apartado
 
 - Un prompt es la información que se presenta al modelo; el resultado necesita criterios de verificación.
@@ -689,6 +824,7 @@ Las modalidades requieren formatos y preprocesamiento específicos. Revisar qué
 - Compactación, prompt caching y KV cache ahorran cosas distintas y no son intercambiables.
 - Los parámetros influyen en la generación; un formato estructurado aún necesita validación semántica.
 - Imagen, audio y vídeo requieren soporte y preprocesamiento explícitos, y cambian el uso de recursos.
+- Más cómputo en inferencia puede explorar o verificar soluciones, pero cuesta tiempo y no cambia los pesos.
 
 ---
 

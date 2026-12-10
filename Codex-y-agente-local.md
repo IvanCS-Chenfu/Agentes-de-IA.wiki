@@ -16,6 +16,8 @@
 
   - [3.4. Recuperación y RAG: aportar documentos relevantes](#34-recuperación-y-rag-aportar-documentos-relevantes)
 
+  - [3.5. RAG avanzado: consultas, índices y recuperación en varias etapas](#35-rag-avanzado-consultas-índices-y-recuperación-en-varias-etapas)
+
 - [4. Instrucciones de proyecto y skills](#4-instrucciones-de-proyecto-y-skills)
 
   - [4.1. Instrucciones persistentes y contexto de proyecto](#41-instrucciones-persistentes-y-contexto-de-proyecto)
@@ -27,6 +29,8 @@
   - [5.1. Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-diseñadas-para-una-tarea)
 
   - [5.2. MCP: clientes, servidores y capacidades](#52-mcp-clientes-servidores-y-capacidades)
+
+  - [5.3. Enrutamiento y cascadas entre modelos](#53-enrutamiento-y-cascadas-entre-modelos)
 
 - [6. Comunicación y delegación entre agentes](#6-comunicación-y-delegación-entre-agentes)
 
@@ -48,7 +52,8 @@ flowchart LR
     O --> M
     T --> F["Efecto en archivo o sistema"]
     D["Colección de documentos"] --> R["Recuperación y RAG"]
-    R --> V
+    R --> Q["Mejoras de recuperación"]
+    Q --> V
     click M "#31-bucle-del-agente-y-llamadas-a-herramientas" "Bucle de agente"
     click V "#33-terminal-permisos-y-supervisión" "Validar y limitar"
     click T "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Herramientas de archivos"
@@ -56,6 +61,7 @@ flowchart LR
     click F "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Comprobar el cambio"
     click D "#34-recuperación-y-rag-aportar-documentos-relevantes" "Preparar documentos"
     click R "#34-recuperación-y-rag-aportar-documentos-relevantes" "Recuperar evidencia"
+    click Q "#35-rag-avanzado-consultas-índices-y-recuperación-en-varias-etapas" "Mejorar retrieval"
 ```
 
 ### 3.1. Bucle del agente y llamadas a herramientas
@@ -262,11 +268,80 @@ RAG prepara evidencia externa para cada petición: indexa documentos, recupera f
 | [Hugging Face: RAG](https://huggingface.co/docs/transformers/model_doc/rag) | Describe recuperación de pasajes y condicionamiento de la generación con esos pasajes. |
 | [Hugging Face: documentos en plantillas de chat](https://huggingface.co/docs/transformers/main/chat_template_tools_and_documents) | Muestra cómo pasar documentos recuperados al formato de entrada del modelo. |
 
+### 3.5. RAG avanzado: consultas, índices y recuperación en varias etapas
+
+Una búsqueda vectorial que convierte la pregunta en un embedding y devuelve los vecinos más cercanos es una buena primera versión, pero puede fallar con nombres, códigos exactos, sinónimos, preguntas compuestas o colecciones grandes. En sistemas reales se combinan métodos de recuperación y se mide qué evidencia se pierde en cada etapa.
+
+#### Recuperar candidatos y ordenarlos
+
+- **Búsqueda léxica** compara términos y puede encontrar identificadores o frases literales que la similitud vectorial pase por alto.
+- **Búsqueda densa/vectorial** puede acercar paráfrasis y conceptos aunque no compartan las mismas palabras.
+- **Búsqueda híbrida** combina rankings o puntuaciones de ambos métodos. La escala de sus puntuaciones puede diferir; la fusión de rankings, por ejemplo reciprocal rank fusion, evita sumar puntuaciones crudas incompatibles.
+- **Reranking** recibe una lista candidata y reevalúa pares consulta-documento con un modelo más costoso; reduce el conjunto antes de colocarlo en el prompt.
+- **MMR** (*maximal marginal relevance*) puede reducir redundancia favoreciendo resultados pertinentes pero distintos.
+
+Una estructura de índice también intercambia exactitud, latencia y memoria. La búsqueda exhaustiva es una referencia sencilla para corpus pequeños; índices ANN (*approximate nearest neighbors*) como HNSW o IVF exploran una parte del espacio, y la cuantización de vectores puede reducir memoria. En contrapartida, la aproximación o compresión puede omitir candidatos. El índice y sus parámetros se comparan con recall y latencia sobre las preguntas reales del corpus, no por popularidad.
+
+#### Reformular preguntas y recuperar contexto estructurado
+
+El **query rewriting** puede resolver referencias dependientes del historial, expandir sinónimos o producir varias consultas. Los resultados se fusionan y deduplican; cada consulta adicional consume recursos y puede introducir ruido. La recuperación jerárquica puede traer fragmentos hijos precisos junto a un segmento padre más amplio para conservar contexto. En una consulta **multi-hop**, el sistema recupera una evidencia, deriva una pregunta siguiente y busca de nuevo; cada paso necesita límites y trazabilidad.
+
+**GraphRAG** (*graph-based RAG*) crea o usa relaciones explícitas entre entidades y fuentes para consultas sobre comunidades o conexiones. Puede ayudar cuando la pregunta requiere relacionar muchas fuentes, pero construir/actualizar el grafo y verificar sus relaciones añade costo. **Multimodal RAG** recupera imágenes, audio, vídeo o representaciones mixtas; exige preservar referencias al medio original y evaluar extracción y recuperación por modalidad. Son enfoques especializados que se justifican con una necesidad medida, no un reemplazo universal del RAG básico.
+
+Los filtros por usuario, fecha, organización y permisos deben restringir candidatos antes de exponerlos al modelo. Filtrar solo después de recuperar podría revelar que existe contenido al que el usuario no debería acceder. En cada etapa se guardan IDs de fuente y razones de inclusión, con registros saneados.
+
+| Etapa | Pregunta de evaluación | Medidas posibles |
+|---|---|---|
+| Extracción y metadatos | ¿Se conservó texto, tabla, página, versión y ACL? | Cobertura y exactitud de extracción, auditoría de permisos. |
+| Recuperación | ¿La fuente correcta aparece entre los candidatos? | Recall@k, precisión@k, MRR o nDCG sobre preguntas anotadas. |
+| Reranking/contexto | ¿Los primeros fragmentos son pertinentes, diversos y caben? | nDCG, redundancia, tokens, latencia. |
+| Respuesta | ¿La afirmación está apoyada por la fuente citada? | Exactitud, fidelidad, citas válidas y abstención cuando falta evidencia. |
+
+> TODO — Código principal: ejecutar un conjunto fijo de preguntas frente a búsqueda vectorial, híbrida y búsqueda con reranking; guardar candidatos, ranking, latencia y métricas de recuperación con datos sintéticos.
+>
+> TODO — Recurso visual principal: mostrar query rewriting opcional, ramas léxica/vectorial, fusión, filtrado de permisos, reranking y contexto; incluir las métricas de cada frontera.
+>
+> TODO — Ejercicio principal: comparar un índice exacto pequeño y una opción ANN disponible; variar la configuración y observar el compromiso entre recall, memoria y latencia.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Añadir un reranker sin medir la recuperación inicial. | Guardar candidatos antes/después y cuantificar ganancia y latencia. |
+| Combinar directamente puntuaciones vectoriales y léxicas de escalas distintas. | Normalizar o fusionar rankings con un método documentado y medirlo. |
+| Usar un índice ANN y asumir que siempre encontrará el vecino exacto. | Compararlo con una búsqueda exacta de referencia en un corpus de evaluación. |
+| Aplicar ACL después de entregar candidatos al modelo. | Filtrar en la frontera de recuperación y probar usuarios con permisos distintos. |
+| Adoptar GraphRAG o múltiples consultas solo por complejidad. | Exigir preguntas que necesiten relaciones/múltiples búsquedas y comparar costo-beneficio. |
+| Puntuar solo la respuesta generada. | Evaluar extracción, retrieval, ranking, citas y respuesta por separado. |
+
+#### 💡 Resumen
+
+RAG avanzado mejora cada etapa con índices aproximados, búsqueda híbrida, reformulación, fusión, filtros, reranking o recuperación de varias etapas. Cada mejora añade costo y nuevos modos de fallo; debe justificarse con un conjunto de preguntas y métricas separadas para recuperación y respuesta.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [RAG básico](#34-recuperación-y-rag-aportar-documentos-relevantes) | Define el flujo de indexar, recuperar y generar. |
+| [Multimodalidad](Uso-de-IA-y-agentes#26-modelos-multimodales-texto-imagen-audio-y-vídeo) | Aporta modalidades e implicaciones de processor/extracción. |
+| [Routing de modelos](#53-enrutamiento-y-cascadas-entre-modelos) | Permite seleccionar retriever, reranker o generador según necesidad. |
+| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define métricas y consultas de referencia. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [LlamaIndex: estrategias avanzadas de retrieval](https://developers.llamaindex.ai/python/framework/optimizing/advanced_retrieval/advanced_retrieval/) | Reranking y transformaciones de consulta como técnicas avanzadas de recuperación. |
+| [LlamaIndex: estrategias básicas](https://developers.llamaindex.ai/python/framework/optimizing/basic_strategies/basic_strategies/) | Hybrid search y reranking con sus funciones en una arquitectura RAG. |
+| [FAISS: guía para elegir índice](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index) | Intercambios de memoria, velocidad y exactitud entre familias de índices. |
+| [FAISS: FAQ](https://github.com/facebookresearch/faiss/wiki/FAQ) | HNSW/IVF exploran subconjuntos y ofrecen controles con tradeoffs de velocidad y precisión. |
+
 ### 💡 Ideas clave del apartado
 
 - La herramienta ejecuta una acción; el modelo únicamente puede solicitarla dentro del formato que recibe.
 - Contexto y permisos deciden qué datos y efectos están al alcance del agente.
 - RAG añade una etapa de recuperación que debe evaluarse junto con la respuesta.
+- Retrieval avanzado combina búsqueda, reranking y filtros; cada etapa requiere métricas y controles propios.
 - Diferenciar petición, aprobación, ejecución y verificación permite explicar cómo un agente cambia el ordenador.
 
 ## 4. Instrucciones de proyecto y skills
@@ -396,6 +471,7 @@ flowchart LR
     click X "#51-herramientas-y-apis-diseñadas-para-una-tarea" "Validar llamada"
     click M "#52-mcp-clientes-servidores-y-capacidades" "MCP"
     click P "#52-mcp-clientes-servidores-y-capacidades" "Permisos"
+    click R "#53-enrutamiento-y-cascadas-entre-modelos" "Enrutar entre modelos"
 ```
 
 ### 5.1. Herramientas y APIs diseñadas para una tarea
@@ -484,10 +560,64 @@ MCP normaliza una parte de la comunicación con servidores y capacidades externa
 | [MCP Python SDK: primeros pasos](https://py.sdk.modelcontextprotocol.io/get-started/first-steps/) | Ejemplo de implementación y diferencia funcional entre tools, resources y prompts. |
 | [OpenAI: Docs MCP](https://developers.openai.com/learn/docs-mcp) | La documentación actual indica cómo añadir servidores MCP a Codex CLI o IDE. |
 
+### 5.3. Enrutamiento y cascadas entre modelos
+
+Un producto puede tener acceso a varios modelos: un SLM rápido para tareas rutinarias, un LLM más capaz para casos difíciles, un modelo de embeddings para recuperar, un reranker para ordenar fuentes o un modelo especializado en visión/audio. Un **router** aplica una política para escoger el siguiente componente. Una **cascada** empieza con una opción económica y escala si una prueba o regla indica que la respuesta es insuficiente.
+
+#### Qué decide el router
+
+Las señales pueden incluir modalidad, tipo de tarea, tamaño del contexto, idioma, sensibilidad del dato, latencia disponible, presupuesto y resultado de verificaciones. La política puede ser una regla explícita, un clasificador o un modelo-router; se debe mantener una ruta de abstención y un límite de gasto. La confianza que un generador declara sobre sí mismo no constituye por sí sola una señal calibrada. Se puede escalar tras un formato inválido, una comprobación fallida o falta de evidencia, siempre con un criterio probado.
+
+| Política | Ejemplo | Ventaja | Riesgo que se mide |
+|---|---|---|---|
+| Por modalidad/capacidad | Imagen → modelo multimodal; texto → SLM. | Evita llamar a un componente que no admite la entrada. | Procesamiento/costo de modalidad y fallback. |
+| Por tipo de tarea | Clasificación simple → SLM; análisis difícil → LLM. | Ajusta capacidad al trabajo. | Errores de clasificación y cobertura por clase. |
+| Cascada con validación | SLM responde; una regla o verificador pide escalado si falla. | Reserva modelo grande para una fracción de casos. | Falsos pases, latencia acumulada, gasto máximo. |
+| Por privacidad/política | Datos locales → modelo local; solicitud aprobada → servicio remoto. | Puede hacer explícito dónde se procesa la información. | Filtración por error de ruta y diferencias de calidad. |
+
+Un fallback no debe repetir sin límite ni enviar silenciosamente datos a un proveedor distinto. La ruta registra qué versión/configuración atendió cada petición, el motivo legible de la decisión y los costos visibles. Se puede hacer *shadow evaluation* con un segundo modelo sin mostrar su respuesta al usuario; esto permite comparar candidatos, pero duplica cómputo y exige revisar el tratamiento de datos. El routing se diferencia de [delegar entre agentes](#6-comunicación-y-delegación-entre-agentes): el router elige el componente para resolver la petición; el coordinador divide trabajo y combina resultados de participantes.
+
+> TODO — Código principal: implementar una política pequeña que envíe tareas a un SLM o LLM según modalidad/reglas y escale solo ante validación fallida; imponer límite de llamadas, abstención y registro de motivo sin almacenar prompts sensibles.
+>
+> TODO — Recurso visual principal: árbol de routing con ramales por modalidad y dificultad, validación, escalado, fallback y salida segura.
+>
+> TODO — Ejercicio principal: medir modelo único frente a cascada sobre un conjunto anotado, incluyendo costo/latencia total y falsos negativos del router.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Escalar basándose solo en la confianza textual del generador. | Calibrar señales externas y permitir abstención. |
+| Enviar toda tarea a un SLM por ser más barato. | Medir calidad por tipo de entrada y contemplar escalado. |
+| No limitar reintentos ni llamadas en cascada. | Fijar presupuesto máximo, timeout y ruta de salida. |
+| Cambiar a una API remota como fallback sin avisar sobre datos. | Mantener reglas de privacidad y mostrar/configurar destinos permitidos. |
+| Medir solo el costo de la primera llamada. | Sumar clasificación, generación, reranking, verificadores y reintentos. |
+
+#### 💡 Resumen
+
+El routing asigna cada consulta a modelos o componentes según una política; una cascada puede intentar primero una opción ligera y escalar tras una comprobación. La calidad y el costo se miden sobre toda la ruta, incluidos errores de clasificación y fallback.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Elegir modelo y runtime](Uso-de-IA-y-agentes#13-elegir-instalar-y-comprobar-la-base-local) | Describe modelos especializados y sus capacidades verificadas. |
+| [Cómputo en inferencia](Uso-de-IA-y-agentes#27-modelos-de-razonamiento-y-cómputo-en-inferencia) | Algunas rutas añaden verificación o más generaciones. |
+| [Delegación multiagente](#6-comunicación-y-delegación-entre-agentes) | Contrasta seleccionar un modelo con dividir trabajo entre participantes. |
+| [Operación en producción](Evaluacion-y-automatizacion#74-observabilidad-fiabilidad-y-operación-en-producción) | Mide costos, errores y calidad de cada ruta. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [LlamaIndex: routing](https://developers.llamaindex.ai/python/framework/module_guides/querying/router/) | Enrutamiento de consultas a query engines y herramientas según el caso. |
+| [OpenAI: modelos y elección de modelos](https://developers.openai.com/api/docs/guides/model-selection) | Selección de modelo según capacidad y tarea; verificar catálogo y disponibilidad vigentes. |
+
 ### 💡 Ideas clave del apartado
 
 - Tools exponen acciones; resources exponen información; prompts ofrecen plantillas.
 - El runtime puede transportar tool calling, pero el ejecutor realiza el trabajo.
+- Un router y una cascada seleccionan modelos según reglas evaluadas; routing no equivale a delegación multiagente.
 - MCP facilita conexiones compatibles sin eliminar la responsabilidad de revisar servidores y permisos.
 
 ## 6. Comunicación y delegación entre agentes

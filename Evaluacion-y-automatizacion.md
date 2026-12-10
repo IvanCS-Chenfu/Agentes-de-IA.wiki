@@ -14,6 +14,8 @@
 
   - [7.3. Automatización, hooks y agentes en CI/CD](#73-automatización-hooks-y-agentes-en-cicd)
 
+  - [7.4. Observabilidad, fiabilidad y operación en producción](#74-observabilidad-fiabilidad-y-operación-en-producción)
+
 - [Trabajo Final — Construir y evaluar un agente local por etapas](#trabajo-final--construir-y-evaluar-un-agente-local-por-etapas)
 
 ## 7. Evaluación, límites y seguridad
@@ -32,6 +34,7 @@ flowchart LR
     C --> E
     E --> S["Controles y revisión"]
     E --> A["Automatización controlada"]
+    E --> O["Observabilidad y operación"]
     click T "#71-comparación-reproducible-de-capacidades" "Fijar tareas"
     click B "#71-comparación-reproducible-de-capacidades" "Medir base local"
     click L "#71-comparación-reproducible-de-capacidades" "Medir capacidades añadidas"
@@ -39,6 +42,7 @@ flowchart LR
     click E "#71-comparación-reproducible-de-capacidades" "Comparar evidencia"
     click S "#72-privacidad-contenido-hostil-y-límites-de-acción" "Proteger el flujo"
     click A "#73-automatización-hooks-y-agentes-en-cicd" "Automatizar con límites"
+    click O "#74-observabilidad-fiabilidad-y-operación-en-producción" "Operar con métricas y trazas"
 ```
 
 ### 7.1. Comparación reproducible de capacidades
@@ -224,6 +228,76 @@ Cronjobs y pipelines inician ejecuciones; la CLI permite configurarlas; headless
 | [Linux man-pages: `crontab(5)`](https://man7.org/linux/man-pages/man5/crontab.5.html) | Sintaxis y ejecución temporal de comandos mediante cron en sistemas compatibles. |
 | [GitHub Actions: security hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) | Protección de secretos y reducción de permisos en flujos CI/CD. |
 
+### 7.4. Observabilidad, fiabilidad y operación en producción
+
+Un prototipo que funciona una vez no demuestra que un sistema sea operable. En producción hay solicitudes concurrentes, fallos de red/modelo/herramientas, variaciones de carga y cambios en datos o versiones. La operación reúne observabilidad, límites de servicio, calidad y recuperación.
+
+#### Reconstruir una petición de extremo a extremo
+
+**Logs** registran eventos discretos; **métricas** agregan valores en el tiempo; **trazas** conectan etapas de una petición distribuida. Una traza de agente puede contener recepción, enrutamiento, recuperación, llamada al modelo, tool call, reintento y respuesta final. Cada etapa se mide por separado para localizar dónde crecieron latencia, fallos, tokens/costo o pérdida de evidencia. Identificadores correlacionan eventos; versiones de modelo, prompt, índice, tools y política ayudan a reproducir un cambio.
+
+| Área | Ejemplos de señales | Qué pregunta permite responder |
+|---|---|---|
+| Calidad | éxito por tarea/clase, validez estructurada, recuperación/citas, abstención | ¿El sistema sigue resolviendo lo requerido? |
+| Latencia | tiempo total, TTFT, ITL/TPOT, percentiles p50/p95/p99 | ¿Qué etapa causa la demora y quién sufre cola larga? |
+| Capacidad | solicitudes en cola, throughput, concurrencia, CPU/GPU/memoria/KV | ¿Cuándo está saturado y qué límite se alcanza? |
+| Coste | tokens de entrada/salida, llamadas, uso de acelerador, gasto por tarea | ¿Qué ruta o segmento consume el presupuesto? |
+| Fiabilidad | errores por etapa, timeout, reintentos, cancelaciones, fallback | ¿Se recupera de fallos transitorios sin duplicar efectos? |
+
+Los percentiles importan porque una media puede ocultar peticiones lentas. OpenTelemetry ofrece convenciones para describir operaciones GenAI en spans/atributos, pero la adopción y el detalle dependen de instrumentación y backend. El endpoint de métricas de un runtime tampoco sustituye la trazabilidad del arnés completo.
+
+#### Límites, reintentos y degradación
+
+Las **timeouts** acotan cuánto se espera. La cancelación debe propagarse a trabajos que ya no son útiles. Las colas y el *backpressure* previenen aceptar trabajo ilimitado cuando los consumidores no pueden procesarlo. Los reintentos deben ser limitados, aplicar espera progresiva y solo repetirse cuando no creen una acción duplicada: una tool que envía una orden no siempre es idempotente. Un **circuit breaker** puede dejar de insistir temporalmente en un componente que falla. El **fallback** o la degradación (por ejemplo, contestar sin RAG o pedir intervención) debe ser explícita y segura, no silenciosa.
+
+Se definen objetivos de nivel de servicio (**SLO**, *service-level objective*) por caso de uso: una tarea interactiva prioriza latencia y fluidez; análisis por lotes puede priorizar costo por tarea y throughput. Añadir un límite de presupuesto, concurrencia, longitud de contexto y número de llamadas evita que un bucle o cascada crezca sin control.
+
+#### Detectar cambios y desplegar con cautela
+
+Las evaluaciones offline y conjuntos de regresión comprueban una versión antes de adoptarla. Un **canary** dirige una fracción controlada al modelo/prompt/ruta nueva; un experimento A/B compara dos variantes bajo una política y población definidas. Se observan no solo métricas técnicas sino calidad por segmento, abstenciones, errores de routing, acceso a fuentes, costo y quejas. Si una métrica cae, el sistema debe poder volver a una versión conocida. Un cambio de distribución (*drift*) en datos, uso, tareas o respuestas no implica automáticamente que el modelo cambie sus pesos: es una señal para investigar, actualizar la evaluación o revisar datos y políticas.
+
+La telemetría puede capturar prompts, documentos recuperados, salidas, identificadores o secretos. Registrar todo es inseguro y caro; definir minimización, redacción, acceso, retención y muestreo antes de activar trazas detalladas. Un hash/ID de configuración puede permitir identificar la versión sin guardar texto sensible.
+
+> TODO — Código principal: instrumentar el arnés local con spans para routing, recuperación, modelo y tool calls; registrar duración, resultado y tokens si están disponibles, eliminar datos sensibles y simular timeout/herramienta caída para observar fallback y límites de reintento.
+>
+> TODO — Recurso visual principal: traza distribuida de una petición con etapas, tiempos, estado de cola, señales de calidad/costo y un punto de rollback.
+>
+> TODO — Tabla/ejercicio: asociar un síntoma observado a una métrica, hipótesis, mitigación, criterio de rollback y dato que no debe registrarse.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Guardar cada prompt y respuesta completos para depurar. | Minimizar, redactar, controlar acceso y fijar retención; usar identificadores de versión. |
+| Confiar solo en logs sin correlación entre componentes. | Añadir trace ID y spans por etapa, y verificar la propagación. |
+| Reintentar una operación con efectos externos sin idempotencia. | Diseñar clave/idempotencia o pedir revisión antes de repetir. |
+| Alertar solo por disponibilidad HTTP. | Medir calidad, latencia, errores de etapa, costo y resultados de tarea. |
+| Cambiar modelo y prompt al mismo tiempo sin atribución. | Versionarlos y desplegar gradualmente con regresión/canary. |
+| Usar la media para representar experiencia. | Medir percentiles y segmentos/cargas distintos. |
+
+#### 💡 Resumen
+
+Operar un sistema LLM requiere trazas, métricas y logs seguros que conecten cada componente, además de límites ante saturación y errores. Regresiones, canary, límites de gasto, fallback explícito y rollback hacen posible cambiar versiones sin perder control.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Servir el modelo](Uso-de-IA-y-agentes#15-servir-un-modelo-apis-streaming-y-rendimiento) | Define indicadores básicos de una API de inferencia. |
+| [Optimización avanzada](Uso-de-IA-y-agentes#16-optimización-avanzada-de-inferencia-y-escalado) | Relaciona scheduler, caché y paralelo con capacidad y latencia. |
+| [RAG avanzado](Codex-y-agente-local#35-rag-avanzado-consultas-índices-y-recuperación-en-varias-etapas) | Añade trazas de consulta, ranking y fidelidad de fuentes. |
+| [Routing de modelos](Codex-y-agente-local#53-enrutamiento-y-cascadas-entre-modelos) | Se deben medir decisiones, escalados y costos de toda la ruta. |
+| [Privacidad y contenido hostil](#72-privacidad-contenido-hostil-y-límites-de-acción) | La telemetría y los logs forman parte de la superficie de datos. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenTelemetry: convenciones GenAI](https://opentelemetry.io/docs/specs/semconv/gen-ai/) | Atributos y señales semánticas para observabilidad de operaciones de IA generativa. |
+| [vLLM: métricas de producción](https://docs.vllm.ai/en/stable/design/metrics/) | Endpoint de métricas para observar el motor de inferencia y planificar capacidad. |
+| [Google SRE: manejo de sobrecarga](https://sre.google/sre-book/handling-overload/) | Sobrecarga, colas, control de admisión y backpressure en servicios. |
+| [Google SRE: canarying releases](https://sre.google/workbook/canarying-releases/) | Despliegue gradual y comparación de comportamiento antes de extender una versión. |
+
 ### 💡 Ideas clave del apartado
 
 - Evaluar varias etapas con tareas constantes ayuda a atribuir mejoras a una capa concreta.
@@ -233,7 +307,7 @@ Cronjobs y pipelines inician ejecuciones; la CLI permite configurarlas; headless
 
 ## Trabajo Final — Construir y evaluar un agente local por etapas
 
-El proyecto final retoma las tareas cotidianas y de programación de la primera hoja. Se empieza con el modelo local servido por su runtime y una interfaz mínima; cada capacidad posterior se añade, documenta y prueba con el mismo conjunto de aceptación. Codex en VS Code sirve como comparación en todas las etapas donde tenga sentido.
+El proyecto final retoma las tareas cotidianas y de programación de la primera hoja. Se empieza con el modelo local servido por su runtime y una interfaz mínima; cada capacidad posterior se añade, documenta y prueba con el mismo conjunto de aceptación. El recorrido incluye una explicación de optimizaciones actuales de serving, cómputo adicional, RAG avanzado, routing y operación de producción, aunque algunas técnicas distribuidas solo puedan analizarse y no ejecutarse en el equipo disponible. Codex en VS Code sirve como comparación en todas las etapas donde tenga sentido.
 
 ### Entregables
 
@@ -242,8 +316,9 @@ El proyecto final retoma las tareas cotidianas y de programación de la primera 
 3. **Construcción progresiva:** arnés local con el contexto, las herramientas, permisos, instrucciones, skills, integración MCP y/o coordinación que se hayan aprobado y podido validar.
 4. **Pruebas de dos tareas:** una cotidiana con datos ficticios y otra de programación en un repositorio de práctica; incluir cambios, diffs o resultados verificables.
 5. **Informe comparativo:** configuración, medidas, intervención humana, fallos, resultados y límites de comparabilidad para modelo directo, agente local por etapas y Codex.
-6. **Evaluación de generación y contexto:** comprobar parámetros, formato estructurado, recuperación de documentos y calidad de la respuesta por separado.
+6. **Evaluación de generación y contexto:** comprobar parámetros, formato estructurado, recuperación de documentos y calidad de la respuesta por separado; cuando tenga sentido, comparar cómputo de inferencia y routing bajo presupuestos explícitos.
 7. **Revisión de servicio y seguridad:** límites de acceso, prueba de contenido hostil, tratamiento de datos, registro, métricas disponibles y procedimiento de recuperación.
+8. **Operación avanzada documentada:** explicar las técnicas de serving/paralelismo que el equipo no pueda ejecutar; para las disponibles, comparar configuración base y optimizada, observabilidad, costo, latencia, límites y rollback.
 
 No es requisito que el agente local reproduzca todas las funciones de Codex. El éxito consiste en explicar qué aporta cada capa, demostrar el recorrido de una acción con evidencia y justificar qué similitudes y diferencias se observaron. Las herramientas no se añadirán por cantidad: cada una debe servir a una necesidad y contar con una prueba y un límite definidos.
 
@@ -262,6 +337,8 @@ No es requisito que el agente local reproduzca todas las funciones de Codex. El 
 | La comparación es reproducible. | Entradas, rúbricas, versiones y configuración registradas. |
 | Generación y RAG se evalúan. | Validez estructural y semántica, fuentes recuperadas y fidelidad de respuesta anotadas por separado. |
 | El rendimiento se interpreta con contexto. | Peticiones, tamaños, concurrencia, hardware y métricas disponibles quedan registrados. |
+| Las rutas tienen límites y evidencia. | Routing, reintentos, fallback y cómputo extra respetan presupuestos y pueden observarse. |
+| La operación puede recuperarse. | Trazas, métricas de calidad y servicio, privacidad de registros y rollback están descritos y comprobados en el prototipo viable. |
 | Los errores se informan. | Casos fallidos, diferencias y limitaciones incluidos en el informe. |
 | Los permisos están justificados. | Alcance mínimo, datos sintéticos y procedimiento de recuperación. |
 
