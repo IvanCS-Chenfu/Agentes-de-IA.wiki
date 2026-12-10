@@ -357,49 +357,126 @@ El modelo genera a partir de una entrada; el runtime ejecuta los pesos; el clien
 
 ### 1.3. Elegir, instalar y comprobar la base local
 
-El modelo local y su runtime se elegirán al iniciar la parte práctica, con el inventario del equipo de 1.1 y los requisitos de uso que se acuerden. No basta con escoger el modelo más capaz en una tabla: su cuantización, backend, idioma, licencia, memoria necesaria, calidad al usar herramientas y velocidad efectiva también afectan al resultado. En esta comparación se incluirán, según las fuentes públicas consultadas, los datos disponibles de GPT-6 Luna y se marcarán como no publicados los detalles de sus pesos o hardware de inferencia que no se encuentren divulgados. Las cifras publicadas no sustituyen una prueba en este ordenador.
+Para esta práctica se eligió **Qwen3.5 9B** ejecutado localmente por **Ollama**. La decisión parte del inventario de 1.1 —13 GiB de RAM utilizable, unos 8 GiB disponibles en la consulta inicial, CPU Ryzen 7 5700U y gráficos AMD integrados cuya aceleración no se pudo confirmar en esa sesión— y se contrasta con la carga real. La etiqueta seleccionada corresponde a la cuantización `Q4_K_M`, con un artefacto de 6,6 GB en el registro de Ollama y 8,95 mil millones de parámetros según su ficha.
 
-La comparación distinguirá familias de modelos según su tarea: modelos de chat/instrucción, razonamiento, código, embeddings, reranking y multimodales. **LLM** y **SLM** son categorías prácticas, no una frontera de tamaño universal: valoraremos calidad por tarea, recursos y latencia. La cuantización reduce bits usados para representar pesos, pero por sí sola no convierte un modelo en SLM ni cambia la tarea para la que fue diseñado.
+«Más potente» no define un orden universal entre familias de modelos. Para que la decisión sea comprobable, aquí significa elegir la variante de mayor tamaño de la familia Qwen3.5 cuyos pesos podamos cargar en este equipo con la cuantización disponible. Los parámetros orientan esa comparación, pero no garantizan por sí solos mayor calidad en cada tarea.
 
-La decisión se tomará por etapas: definir el mínimo de calidad para cada tarea; filtrar modelos por licencia, modalidad y recursos; contrastar runtimes que puedan ejecutarlos en el sistema; probar una configuración pequeña; y medir memoria, tiempo de carga, latencia y calidad. El cliente mínimo se mantendrá sin funciones agénticas para establecer una línea base. El candidato vigente no queda seleccionado hasta que esa prueba y la decisión del usuario se hayan completado.
+La tabla separa datos publicados de resultados observados en este equipo. Para GPT-6 Luna, OpenAI publica cómo usar el modelo hospedado, su ventana de contexto, modalidades y precios; la ficha consultada no informa el número de parámetros ni la GPU, VRAM o memoria de inferencia de sus servidores. Esos valores quedan como **no publicados en la documentación consultada**. Al ser un servicio remoto, sus recursos no se comparan como si fueran memoria disponible en este ordenador.
 
-Codex se probará en paralelo con la misma entrada y rúbrica. Se registrará la configuración visible de Codex y se evitará atribuir diferencias únicamente al modelo: también cambian el contexto, herramientas y producto. El resto del tema añadirá esas capas una a una al sistema local.
+| Candidato/configuración | Datos publicados | Comprobación o decisión en este equipo |
+|---|---|---|
+| **Qwen3.5 9B, `Q4_K_M`** | 8,95B parámetros; artefacto de 6,6 GB; licencia Apache 2.0; admite texto, visión, herramientas y razonamiento. | **Elegido e instalado.** Ollama lo carga con contexto solicitado de 4096 tokens en CPU. La carga funciona, con presión de memoria y una generación de unos 4,5–5,3 tokens/s en las consultas breves registradas. |
+| Qwen3.5 27B | La biblioteca publica una variante de 17 GB en `Q4_K_M` y otra de 20 GB. | Descartado: el archivo de pesos por sí solo supera los 13 GiB de RAM utilizable del equipo; contexto y runtime requerirían memoria adicional. |
+| **GPT-6 Luna (OpenAI)** | Servicio hospedado; la ficha publica una ventana de contexto de 1.050.000 tokens y un máximo de salida de 128.000 tokens. | No se instala ni se mide en este ordenador. Número de parámetros y hardware de inferencia (GPU/VRAM) no publicados en la documentación del modelo consultada. |
 
-> TODO — Código principal: preparar una guía reproducible para instalar y verificar el modelo y runtime elegidos; incluir un cliente mínimo que envíe una petición, muestre la respuesta y los metadatos disponibles, y no gestione historial ni ejecute herramientas. Medir el uso de memoria, el tiempo de respuesta y una tarea común; documentar cómo detener y retirar la instalación.
->
-> TODO — Imagen principal: construir una matriz de decisión con criterios, mediciones y compromisos de cada candidato comprobado en el equipo; distinguir datos documentados de resultados medidos.
->
-> TODO — Vídeo principal: el usuario graba la instalación finalmente elegida y la primera consulta local, mostrando la diferencia entre runtime y cliente y comparándola con la misma consulta en Codex.
+El modelo quedó almacenado en `repo/modelos/almacen/`, que `.gitignore` excluye. Ollama se ejecuta desde una instalación local del usuario (versión `0.40.21`) y su variable `OLLAMA_MODELS` apunta a esa carpeta. En la sesión de prueba Ollama detectó una Radeon integrada mediante Vulkan, pero informó que la desactivaba por defecto; el reparto observado fue **100 % CPU**. Por tanto, no atribuyo la velocidad medida a aceleración de GPU.
+
+**Comprobación de identidad y descarga.** Estos comandos se ejecutaron después de descargar el candidato:
+
+```text
+$ ollama show qwen3.5:9b
+  architecture        qwen35
+  parameters          9.0B
+  context length      262144
+  quantization        Q4_K_M
+  requires            0.30.0
+  ...
+  License             Apache License, Version 2.0
+
+$ ollama list
+NAME          ID              SIZE
+qwen3.5:9b    56671c2ab938    6.6 GB
+```
+
+`ollama show` confirma la configuración que el runtime tiene instalada; el contexto de 262.144 tokens anunciado por el modelo no significa que vayamos a reservarlo en este equipo. Para reducir la memoria de trabajo, el cliente de esta prueba solicita **4096 tokens**.
+
+**Carga y recursos observados.** Con el modelo cargado, se ejecutaron `ollama ps` y `free -h`. Las líneas relevantes fueron:
+
+```text
+$ ollama ps
+NAME          SIZE      PROCESSOR    CONTEXT    RUNNER
+qwen3.5:9b    6.2 GB    100% CPU     4096       llamacpp
+
+$ free -h
+Mem:   total 13Gi   used 11Gi   available 2.4Gi
+Swap:  total 4.0Gi  used 2.9Gi  free 1.1Gi
+```
+
+Son cifras de una sesión y pueden variar con otras aplicaciones. En la consulta de 1.1 había 8.0 GiB disponibles y 2.0 GiB de swap en uso; al cargar el modelo quedaron 2.4 GiB disponibles y el uso de swap observado subió a 2.9 GiB. La configuración de 9B, por tanto, **funciona pero deja poco margen**. Los 13 GiB no se deben interpretar como memoria íntegra para los pesos: también hacen falta recursos para contexto, buffers, runtime, sistema y otras aplicaciones. Si el equipo se queda sin memoria o se necesita más velocidad, convendrá reducir contexto/carga o probar una variante menor.
+
+**Comprobación de conexión.** Antes de la comparación, el cliente mínimo envió una petición breve a Qwen y recibió `MODELO DISPONIBLE`. Esta comprobación confirmó que Ollama y el cliente podían comunicarse; no medía calidad. La comparación siguiente usa una tarea con resultado verificable.
+
+**Prueba común: cálculo de ventas.** En una ejecución se envió el mismo prompt a Codex y a Qwen, sin herramientas ni comandos:
+
+```text
+Lee estos registros de ventas, con formato fecha;producto;unidades;precio_unitario. Calcula el total por fecha multiplicando unidades por precio unitario, el total general y la fecha con mayores ventas. Resuelve sin usar herramientas ni ejecutar comandos. Devuelve únicamente JSON válido con esta estructura: {"por_dia":{"AAAA-MM-DD":0},"total":0,"dia_mayor_venta":"AAAA-MM-DD"}.
+
+Registros:
+2026-01-03;camiseta;2;12.50
+2026-01-03;gorro;3;8.00
+2026-01-04;camiseta;1;12.50
+2026-01-04;bolsa;4;3.25
+2026-01-05;gorro;2;8.00
+```
+
+| Sistema probado | Configuración observada | Tiempo de pared de la ejecución |
+|---|---|---:|
+| Codex CLI | `codex-cli 0.176.0-alpha.10`, modelo `gpt-6-luna`, esfuerzo de razonamiento `high`; sin herramientas. No es una medición de la interfaz de VS Code. | **6,18 s**, medidos con `/usr/bin/time -p`; incluye el arranque de la sesión CLI. |
+| Qwen local | `qwen3.5:9b`, `Q4_K_M`, Ollama `0.40.21`, CPU, contexto 4096, temperatura 0,2, razonamiento desactivado; sin historial ni herramientas. | **37,75 s** de pared. Ollama desglosó 12,394 s de carga, 7,643 s de procesamiento del prompt y 17,581 s de generación; total informado por API: 37,622 s (4,49 tokens/s de generación). |
+
+Estas dos medidas son tiempos de la ejecución en cada configuración, no una comparación aislada de la velocidad de los modelos: Codex mide el proceso de CLI y usa infraestructura hospedada, mientras que Qwen incluye carga del modelo y generación en la CPU de este portátil.
+
+**Resultados obtenidos:**
+
+**Codex:**
+
+```json
+{"por_dia":{"2026-01-03":49,"2026-01-04":25.5,"2026-01-05":16},"total":90.5,"dia_mayor_venta":"2026-01-03"}
+```
+
+**Qwen:**
+
+```json
+{"por_dia":{"2026-01-03":57.5,"2026-01-04":29.0,"2026-01-05":16.0},"total":102.5,"dia_mayor_venta":"2026-01-03"}
+```
+
+La comprobación independiente es: 2 × 12,50 + 3 × 8,00 = 49,00 el 3 de enero; 1 × 12,50 + 4 × 3,25 = 25,50 el 4 de enero; y 2 × 8,00 = 16,00 el 5 de enero. El total correcto es **90,50** y la fecha con mayores ventas es **2026-01-03**. En esta ejecución Codex acertó los tres subtotales y el total; Qwen acertó la fecha máxima, pero calculó mal los dos primeros subtotales y el total. Es una sola prueba ilustrativa, no un benchmark general ni una conclusión sobre qué sistema es mejor.
+
+En los siguientes apartados añadiremos contexto, servicio, recuperación y herramientas una a una. Así podremos distinguir lo que aporta el modelo de lo que construye el cliente o arnés. Las comparaciones de tareas posteriores conservarán el prompt y sus criterios junto al subapartado correspondiente. Una respuesta generada no queda validada solo porque el runtime haya funcionado.
+
+> TODO — Vídeo principal: el usuario graba la instalación y la primera consulta local, muestra la diferencia entre runtime y cliente y compara esa petición con la misma en Codex.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
 | Considerar una tarjeta de modelo o benchmark suficiente para elegir. | Medir una tarea representativa en el equipo y registrar versiones/configuración. |
-| Seleccionar runtime antes de revisar backend y compatibilidad. | Verificar soporte del sistema y dispositivo para la versión exacta. |
+| Seleccionar runtime antes de revisar backend y compatibilidad. | Verificar soporte del sistema y dispositivo para la versión exacta. En esta sesión Ollama desactivó por defecto la GPU integrada y usó CPU. |
 | Descargar un modelo de origen o licencia poco claros. | Revisar la tarjeta y licencia de la fuente oficial antes de usarlo. |
 | Cambiar modelo, prompt y contexto a la vez. | Congelar la tarea y modificar una variable por comparación. |
+| Interpretar que una respuesta significa que el modelo calculó correctamente. | Comprobar la salida contra los datos; en la prueba común Qwen devolvió subtotales incorrectos. |
 
 #### 💡 Resumen
 
-La selección final queda abierta hasta verificar candidatos en el equipo. La instalación termina con una petición directa reproducible; las herramientas y el arnés se añadirán más adelante.
+Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración porque carga en el equipo, mientras que la descarga de 27B excede la RAM física. La prueba se ejecuta en CPU y deja poca memoria libre, así que la elección tiene un compromiso claro de velocidad y margen. El cliente directo confirma la instalación, pero sus respuestas aún necesitan validación. Herramientas y arnés se añadirán más adelante.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Elección de hardware](#11-del-ordenador-a-requisitos-concretos) | Proporciona límites físicos y objetivos de uso. |
+| [Elección de hardware](#11-del-ordenador-a-requisitos-concretos) | Proporciona los recursos visibles y límites físicos del equipo. |
 | [Comparación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define cómo conservar una línea base. |
+| [Memoria de inferencia y cuantización](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Desglosa memoria de pesos, buffers y caché del contexto. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campos de petición y métricas que pueden registrarse para una ejecución local. |
-| [Codex IDE extension](https://developers.openai.com/codex/ide) | Instalación y flujo de uso de Codex en editores compatibles, incluido VS Code. |
-| [OpenAI API: GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Datos de uso publicados para el modelo hospedado; la ficha consultada no especifica parámetros ni GPU/VRAM de inferencia. |
-| [Epoch AI: GPT-6 Luna](https://epoch.ai/models/gpt-6-luna) | Registro independiente de metadatos públicos; informa como desconocidos el número de parámetros y el hardware de entrenamiento. |
-
+| [Ollama: descarga e instalación para Linux](https://ollama.com/download/linux) | Procedimiento de instalación del runtime y disponibilidad de la descarga manual. |
+| [Ollama: biblioteca de Qwen3.5](https://ollama.com/library/qwen3.5) | Etiquetas, tamaños, cuantizaciones, capacidades y licencia que publica el registro para los modelos de la familia. |
+| [Qwen3.5-9B: ficha oficial del modelo](https://huggingface.co/Qwen/Qwen3.5-9B) | Arquitectura, capacidades, licencia y resultados publicados por sus autores; no sustituyen las mediciones de este portátil. |
+| [OpenAI API: GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Modalidades, ventana de contexto y límites de salida documentados para el servicio; la ficha consultada no informa parámetros ni GPU/VRAM de inferencia. |
 ### 1.4. Memoria de inferencia, cuantización y carga desde disco
 
 Que el archivo de un modelo quepa en el SSD no significa que pueda ejecutarse dentro de la RAM disponible. Durante inferencia, además de los pesos pueden ocupar memoria los buffers del runtime, estados intermedios, la caché KV, el sistema operativo y otras aplicaciones. La cifra útil es el pico de memoria del proceso bajo una configuración concreta, no solo el tamaño de descarga.
