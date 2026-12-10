@@ -280,15 +280,52 @@ En la imagen aparece **RLHF** (*Reinforcement Learning from Human Feedback*): es
 | Arnés o agente | Organizar contexto, controlar el ciclo, validar solicitudes y decidir qué herramienta se ejecuta. | Garantizar que una acción sea correcta o segura sin controles adicionales. |
 | Herramienta | Realizar una operación concreta, como leer un archivo o consultar una API. | Entender por sí sola la intención global del usuario. |
 
-El runtime es necesario porque los pesos no son una aplicación ejecutable por sí mismos. El runtime implementa la inferencia adecuada para una arquitectura y dispositivo, y suele ofrecer una API. En la primera práctica local usaremos esa API a través de un cliente mínimo: el cliente enviará el mensaje y enseñará la respuesta. Aunque un runtime pueda admitir parámetros de herramientas, solo habrá una acción externa si existe código que interprete la llamada y ejecute una función autorizada.
+El runtime es necesario porque los pesos no son una aplicación ejecutable por sí mismos. El runtime implementa la inferencia adecuada para una arquitectura y dispositivo, y suele ofrecer una API. En la primera práctica local, prevista en [1.3](#13-elegir-instalar-y-comprobar-la-base-local), usaremos esa API a través de un cliente mínimo: el cliente enviará el mensaje y enseñará la respuesta. Aunque un runtime pueda admitir parámetros de herramientas, solo habrá una acción externa si existe código que interprete la llamada y ejecute una función autorizada.
+
+#### Recorrido de la petición y de una herramienta
+
+El diagrama separa el uso directo del modelo del ciclo que añade un arnés. La ejecución local y los resultados observados se mostrarán más adelante, en [1.3: elegir, instalar y comprobar la base local](#13-elegir-instalar-y-comprobar-la-base-local).
+
+```mermaid
+flowchart LR
+    subgraph Directo["Modelo directo"]
+        U1["Petición del usuario"] --> C["Cliente mínimo"]
+        C --> API1["API del runtime"]
+        API1 --> R1["Runtime de inferencia"]
+        R1 -->|"prepara la entrada"| T1["Tokenizer y plantilla"]
+        T1 -->|"tokens"| M1["Modelo y pesos"]
+        M1 -->|"tokens generados"| T1
+        T1 -->|"texto"| R1
+        R1 --> API1
+        API1 --> C
+        C --> O1["Respuesta mostrada"]
+    end
+
+    subgraph Agente["Con arnés y herramienta"]
+        U2["Petición del usuario"] --> H["Arnés o agente"]
+        H --> API2["API del runtime"]
+        API2 --> R2["Runtime de inferencia"]
+        R2 -->|"prepara la entrada"| T2["Tokenizer y plantilla"]
+        T2 -->|"tokens"| M2["Modelo y pesos"]
+        M2 -->|"tokens generados"| T2
+        T2 -->|"texto o salida estructurada"| R2
+        R2 --> API2
+        API2 --> H
+        H -->|"interpreta la salida y decide"| T["Herramienta"]
+        T --> SO["Sistema operativo o servicio"]
+        SO -->|"resultado de la operación"| T
+        T --> H
+        H -->|"incorpora el resultado"| API2
+    end
+```
+
+El runtime ejecuta el modelo en ambos recorridos. En el segundo, el arnés interpreta la respuesta y coordina la herramienta; la herramienta produce el efecto externo y devuelve su resultado.
 
 #### Comparar modelo directo y Codex
 
-Usaremos una pregunta que pueda contestarse con el propio prompt y una segunda que requiera leer un archivo que no se ha enviado. El modelo local directo podrá contestar la primera; en la segunda no tendrá la evidencia y deberá reconocerlo o producir una respuesta sin fundamento. Codex en VS Code podrá recibir el archivo abierto o una selección si el usuario la añade al contexto. Eso demuestra una diferencia de integración, no que el modelo subyacente haya adquirido una nueva capacidad de lectura.
+La prueba que mostrará esta diferencia se realizará en [1.3: elegir, instalar y comprobar la base local](#13-elegir-instalar-y-comprobar-la-base-local), una vez instalado el modelo. Allí registraremos la petición concreta y las respuestas observadas del modelo directo y de Codex. En este subapartado dejamos la distinción conceptual: el modelo directo solo recibe lo que envía el cliente; Codex puede recibir un archivo abierto o una selección que el usuario añada al contexto.
 
-> TODO — Código principal: preparar un cliente local mínimo que envíe una sola petición al runtime elegido, imprima la respuesta y muestre los metadatos disponibles. No tendrá historial gestionado, lectura de archivos ni ejecución de herramientas.
->
-> TODO — Imagen principal: dibujar la separación entre modelo/tokenizer, runtime, cliente, arnés, herramienta y sistema operativo; señalar dónde se transforma una salida textual en un efecto observable.
+El cliente mínimo y la consulta de prueba se implementarán y ejecutarán en el apartado 1.3, junto con la instalación del runtime y el registro de resultados.
 
 #### ⚠️ Errores frecuentes
 
@@ -328,7 +365,7 @@ La decisión se tomará por etapas: definir el mínimo de calidad para cada tare
 
 Codex se probará en paralelo con la misma entrada y rúbrica. Se registrará la configuración visible de Codex y se evitará atribuir diferencias únicamente al modelo: también cambian el contexto, herramientas y producto. El resto del tema añadirá esas capas una a una al sistema local.
 
-> TODO — Código principal: preparar una guía reproducible de instalación y verificación para el modelo y runtime que se elijan; medir el uso de memoria, el tiempo de respuesta y una tarea común, y documentar cómo detener y retirar la instalación.
+> TODO — Código principal: preparar una guía reproducible para instalar y verificar el modelo y runtime elegidos; incluir un cliente mínimo que envíe una petición, muestre la respuesta y los metadatos disponibles, y no gestione historial ni ejecute herramientas. Medir el uso de memoria, el tiempo de respuesta y una tarea común; documentar cómo detener y retirar la instalación.
 >
 > TODO — Imagen principal: construir una matriz de decisión con criterios, mediciones y compromisos de cada candidato comprobado en el equipo; distinguir datos documentados de resultados medidos.
 >
