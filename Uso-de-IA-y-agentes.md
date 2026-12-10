@@ -1,6 +1,6 @@
 # 🛠️ Uso de IA y agentes — Modelo y contexto
 
-> Este tema enseña, construyendo desde una base sencilla, qué aporta un agente a un modelo de lenguaje. Probaremos el modelo local mediante un runtime y una interfaz mínima, y compararemos cada concepto con Codex en VS Code. Después ampliaremos el sistema local con componentes y herramientas elegidos por nosotros.
+> Este tema enseña cómo usar modelos LLM y SLM actuales desde una petición directa hasta un agente. Partiremos de un modelo local ejecutado por un runtime, estudiaremos generación, contexto, modalidades y servicio, y añadiremos recuperación y herramientas de forma gradual. Compararemos lo observable con Codex en VS Code.
 
 ## 📌 Ficha rápida
 
@@ -8,18 +8,18 @@
 |---|---|
 | Nivel | Inicial → avanzado; terminal y código se explican al necesitarlos. |
 | Requisitos | No requiere completar el tema 1. Se explican aquí modelo, runtime, cliente y arnés. |
-| Ruta | Inspeccionar equipo y tareas → ejecutar un modelo local directamente → comprender tokens y contexto → ir añadiendo capacidades de agente. |
-| Resultado | Explicar qué puede hacer cada capa y comparar sus efectos con Codex mediante pruebas observables. |
+| Ruta | Inspeccionar equipo y tareas → ejecutar y servir un modelo local → comprender mensajes, generación, modalidades y contexto → añadir recuperación y capacidades de agente. |
+| Resultado | Explicar qué aportan modelo, runtime, cliente y arnés, y comparar sus efectos con Codex mediante pruebas observables. |
 
 ## 🧭 Antes de leer
 
-El hilo conductor será el desarrollo gradual de un agente local. Primero enviaremos una petición a un modelo local por medio de un **runtime**, con una interfaz mínima que muestra su respuesta y no ejecuta herramientas. Más adelante construiremos un arnés que podrá administrar contexto y solicitar operaciones a herramientas que habremos creado o instalado. En todo el recorrido observaremos también Codex en VS Code.
+El hilo conductor será el desarrollo gradual de un agente local. Primero enviaremos una petición a un modelo local por medio de un **runtime**, con una interfaz mínima que muestra su respuesta y no ejecuta herramientas. Después probaremos el servicio del modelo y sus opciones de generación; las pruebas multimodales dependerán del candidato y hardware elegidos. Más adelante construiremos un arnés que podrá administrar contexto, recuperar documentos y solicitar operaciones a herramientas. En todo el recorrido observaremos también Codex en VS Code.
 
 Un modelo tiene desde el principio una ventana de contexto finita: es un límite del procesamiento del modelo y su configuración. Lo que no aporta un modelo por sí solo es una política de agente que busque archivos, mantenga el historial, elija y ejecute herramientas o revise cambios. En la primera prueba local esas funciones no estarán implementadas; el modelo recibe solo el contenido que le enviemos.
 
 Codex será un sistema de comparación, no un segundo modelo local ni una garantía de que las dos configuraciones usen los mismos pesos. En cada prueba indicaremos qué se observó en la configuración concreta y qué parte no se puede comparar directamente. Las primeras acciones locales se limitarán a datos ficticios y un repositorio de práctica.
 
-La elección final del modelo y runtime queda pendiente del apartado 1. La documentación describe conceptos y candidatos, pero no presenta como instalado ningún modelo o recurso práctico que aún no se haya probado.
+La elección final del modelo y runtime queda pendiente del apartado 1. Las funciones multimodales dependerán del candidato y hardware elegidos. La documentación describe conceptos y candidatos, pero no presenta como instalado ningún modelo o recurso práctico que aún no se haya probado.
 
 ## 📑 Índice maestro del tema
 
@@ -33,6 +33,8 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
 
   - [1.4. Memoria de inferencia, cuantización y carga desde disco](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco)
 
+  - [1.5. Servir un modelo: APIs, streaming y rendimiento](#15-servir-un-modelo-apis-streaming-y-rendimiento)
+
 - [2. Prompts, tokens y ventana de contexto](#2-prompts-tokens-y-ventana-de-contexto)
 
   - [2.1. Instrucciones, prompts y salidas comprobables](#21-instrucciones-prompts-y-salidas-comprobables)
@@ -42,6 +44,10 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
   - [2.3. Ventana de contexto frente a contexto gestionado](#23-ventana-de-contexto-frente-a-contexto-gestionado)
 
   - [2.4. Compactación, caché de prompts y caché KV](#24-compactación-caché-de-prompts-y-caché-kv)
+
+  - [2.5. Generación, parámetros y salidas estructuradas](#25-generación-parámetros-y-salidas-estructuradas)
+
+  - [2.6. Modelos multimodales: texto, imagen, audio y vídeo](#26-modelos-multimodales-texto-imagen-audio-y-vídeo)
 
 - [3. Del modelo al agente: arnés, herramientas y cambios](Codex-y-agente-local#3-del-modelo-al-agente-arnés-herramientas-y-cambios)
 
@@ -85,11 +91,19 @@ La elección final del modelo y runtime queda pendiente del apartado 1. La docum
 flowchart LR
     H["Hardware y tareas"] --> M["Modelo local y runtime"]
     M --> W["Memoria y carga de pesos"]
-    W --> P["Prompts, tokens y ventana"]
-    P --> C["Contexto preparado por el arnés"]
-    C --> A["Herramientas y acciones"]
-    A --> S["Skills, MCP y delegación"]
-    S --> E["Evaluación y seguridad"]
+    W --> V["Servicio y rendimiento"]
+    V --> P["Prompts, tokens y ventana"]
+    P --> G["Generación y formatos"]
+    G --> MM["Multimodalidad"]
+    MM --> C["Contexto preparado por el arnés"]
+    C --> RG["Recuperación y RAG"]
+    RG --> A["Herramientas y acciones"]
+    A --> SK["Skills, MCP y delegación"]
+    SK --> E["Evaluación y seguridad"]
+    click V "#15-servir-un-modelo-apis-streaming-y-rendimiento" "Servir y medir el modelo"
+    click G "#25-generación-parámetros-y-salidas-estructuradas" "Controlar generación"
+    click MM "#26-modelos-multimodales-texto-imagen-audio-y-vídeo" "Explorar modalidades"
+    click RG "Codex-y-agente-local#34-recuperación-y-rag-aportar-documentos-relevantes" "Recuperar documentos"
     X["Codex en VS Code"] -. "comparación en cada etapa" .-> P
     X -.-> A
     X -.-> E
@@ -107,11 +121,13 @@ flowchart LR
     H --> R["Modelo y runtime candidatos"]
     R --> M["Memoria y carga de pesos"]
     M --> B["Prueba directa local"]
+    B --> V["API, streaming y medición"]
     B --> C["Comparación inicial con Codex"]
     click T "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Definir tareas"
     click H "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Inspeccionar el equipo"
     click R "#12-qué-hace-un-modelo-y-qué-aporta-un-runtime" "Entender las capas"
     click M "#14-memoria-de-inferencia-cuantización-y-carga-desde-disco" "Entender memoria y carga"
+    click V "#15-servir-un-modelo-apis-streaming-y-rendimiento" "Servir y medir"
     click B "#13-elegir-instalar-y-comprobar-la-base-local" "Probar la base local"
     click C "#13-elegir-instalar-y-comprobar-la-base-local" "Comparar con Codex"
 ```
@@ -222,6 +238,8 @@ El modelo genera a partir de una entrada; el runtime ejecuta los pesos; el clien
 
 El modelo local y su runtime se elegirán al iniciar la parte práctica, con el inventario del equipo y las tareas de 1.1. No basta con escoger el modelo más capaz en una tabla: su cuantización, backend, idioma, licencia, memoria necesaria, calidad al usar herramientas y velocidad efectiva también afectan al resultado. Las cifras publicadas no sustituyen una prueba en este ordenador.
 
+La comparación distinguirá familias de modelos según su tarea: modelos de chat/instrucción, razonamiento, código, embeddings, reranking y multimodales. **LLM** y **SLM** son categorías prácticas, no una frontera de tamaño universal: valoraremos calidad por tarea, recursos y latencia. La cuantización reduce bits usados para representar pesos, pero por sí sola no convierte un modelo en SLM ni cambia la tarea para la que fue diseñado.
+
 La decisión se tomará por etapas: definir el mínimo de calidad para cada tarea; filtrar modelos por licencia, modalidad y recursos; contrastar runtimes que puedan ejecutarlos en el sistema; probar una configuración pequeña; y medir memoria, tiempo de carga, latencia y calidad. El cliente mínimo se mantendrá sin funciones agénticas para establecer una línea base. El candidato vigente no queda seleccionado hasta que esa prueba y la decisión del usuario se hayan completado.
 
 Codex se probará en paralelo con la misma entrada y rúbrica. Se registrará la configuración visible de Codex y se evitará atribuir diferencias únicamente al modelo: también cambian el contexto, herramientas y producto. El resto del tema añadirá esas capas una a una al sistema local.
@@ -311,12 +329,59 @@ Cuantización reduce bits por peso; *offloading* y *streaming* reducen cuántos 
 | [Kimi K3 in C: rendimiento](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/PERFORMANCE.md) | Presupuestos medidos, memoria RSS, lecturas por token y latencia informada. |
 | [Hardware y familias de modelos](Hardware-y-familias-de-modelos#5-hardware-eficiencia-y-práctica-local) | Cuantización, memoria de pesos y rendimiento local. |
 
+### 1.5. Servir un modelo: APIs, streaming y rendimiento
+
+Usar un modelo local desde una aplicación suele implicar un proceso que recibe peticiones y devuelve resultados. Ese proceso puede ejecutarse solo para el usuario o escuchar como servidor local para que varios clientes lo consulten. Un cliente HTTP, una interfaz gráfica y un arnés pueden hablar con el mismo servidor; cada capa cumple una función distinta. Una API “compatible” con otra facilita reutilizar clientes, pero no garantiza que soporte todos sus campos, modelos o comportamientos.
+
+En una respuesta normal, el cliente espera al resultado completo. Con **streaming**, el servidor transmite partes de la respuesta a medida que se generan, lo que permite mostrar antes el primer texto aunque no reduzca necesariamente el tiempo total. Para medir el servicio conviene separar **latencia hasta el primer token** (TTFT), intervalo entre tokens o tiempo por token de salida (ITL/TPOT), duración completa y tokens por segundo. El resultado depende del tamaño de la entrada, la longitud de salida, hardware, concurrencia, cachés y configuración; no compares medidas hechas con cargas distintas.
+
+Los servidores pueden agrupar trabajo de varias peticiones mediante *batching* o procesamiento continuo. Esto puede aumentar el rendimiento agregado del hardware y también introducir espera entre solicitudes. Para el objetivo del proyecto basta entender el compromiso entre rapidez percibida de una petición, rendimiento total y uso de recursos; el diseño de despliegues distribuidos queda fuera del alcance.
+
+Servir por red también crea una frontera de seguridad. Una API enlazada solo a `localhost` puede quedar disponible en el propio equipo; una dirección accesible desde la red amplía quién puede intentar llamarla. Autenticación, límites y configuración de red dependen del servidor concreto. No expongas un servidor de inferencia a una red pública solo porque acepte una API key: comprueba qué endpoints protege y qué permisos concede.
+
+En Codex compararemos solo la experiencia observable —cuándo aparece la primera parte de la respuesta, el tiempo total y las métricas que presenta la interfaz—. No inferiremos el protocolo, las colas, el batching ni la infraestructura interna que no estén expuestos.
+
+> TODO — Código principal: crear un cliente para la API local que consuma una respuesta completa y otra transmitida; registrar TTFT, duración y tokens/s solo cuando el runtime los exponga, y manejar un error sin escribir credenciales en logs.
+>
+> TODO — Recurso visual principal: representar cliente, API/servidor, runtime y modelo; añadir streaming y la frontera `localhost`/red para mostrar quién envía cada petición.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Llamar runtime, servidor y API al mismo componente. | Identificar el proceso que ejecuta los pesos, el proceso que recibe peticiones y el contrato que usa el cliente. |
+| Suponer que compatibilidad con una API significa compatibilidad total. | Revisar campos, endpoints y limitaciones de la versión desplegada. |
+| Interpretar streaming como una respuesta que termina antes. | Separar cuándo aparece el primer token del tiempo total de generación. |
+| Publicar el servidor en toda la red para que otro cliente lo encuentre. | Revisar dirección de escucha, autenticación, firewall y endpoints expuestos. |
+| Comparar tokens/s con peticiones de longitudes distintas. | Registrar entrada, salida, concurrencia, hardware y parámetros de la prueba. |
+
+#### 💡 Resumen
+
+Un servidor permite consultar el modelo desde clientes; una API define cómo se comunican. Streaming mejora la entrega progresiva, mientras que los indicadores de latencia y rendimiento describen partes diferentes de la experiencia. La dirección de red y la autenticación determinan quién puede alcanzar el servicio.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Runtime e inferencia](#12-qué-hace-un-modelo-y-qué-aporta-un-runtime) | Sitúa el servidor y el cliente entre el runtime y el arnés. |
+| [Generación y parámetros](#25-generación-parámetros-y-salidas-estructuradas) | Los parámetros configurados afectan a la salida y a las mediciones. |
+| [Comparación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Fija carga, métricas y condiciones para comparar resultados. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [vLLM: servidor compatible con OpenAI](https://docs.vllm.ai/en/stable/serving/online_serving/openai_compatible_server/) | Servidor HTTP, endpoints compatibles y límites de compatibilidad. |
+| [vLLM: métricas de benchmark](https://docs.vllm.ai/en/stable/benchmarking/cli/) | Diferencias entre TTFT, ITL, TPOT, latencia y medidas de servicio. |
+| [vLLM: quickstart](https://docs.vllm.ai/en/stable/getting_started/quickstart/) | Arranque del servidor local y uso de su API desde un cliente. |
+
 ### 💡 Ideas clave del apartado
 
 - La selección comienza en las tareas y en las limitaciones medidas del equipo.
 - El runtime ejecuta el modelo, pero no por eso gestiona un agente.
 - Peso del modelo, caché KV y buffers consumen memoria de manera distinta.
 - Streaming desde disco puede reducir memoria residente a cambio de más lecturas y latencia.
+- El servicio añade una interfaz de red/cliente y permite medir latencia y rendimiento sin confundirlos con calidad del modelo.
 
 ## 2. Prompts, tokens y ventana de contexto
 
@@ -330,16 +395,22 @@ flowchart LR
     T --> W["Presupuesto de ventana"]
     W --> C["Selección de contexto por el sistema"]
     C --> K["Compactación y cachés"]
+    K --> G["Parámetros y salidas estructuradas"]
+    G --> MM["Entradas y salidas multimodales"]
     click P "#21-instrucciones-prompts-y-salidas-comprobables" "Diseñar el prompt"
     click T "#22-tokens-y-tokenización" "Ver tokens"
     click W "#23-ventana-de-contexto-frente-a-contexto-gestionado" "Entender la ventana"
     click C "#23-ventana-de-contexto-frente-a-contexto-gestionado" "Comparar contexto gestionado"
     click K "#24-compactación-caché-de-prompts-y-caché-kv" "Distinguir cachés y compactación"
+    click G "#25-generación-parámetros-y-salidas-estructuradas" "Controlar generación"
+    click MM "#26-modelos-multimodales-texto-imagen-audio-y-vídeo" "Procesar varios tipos de contenido"
 ```
 
 ### 2.1. Instrucciones, prompts y salidas comprobables
 
 Un prompt es la entrada que prepara una petición al modelo; en productos conversacionales suele formar parte de una serie de mensajes con roles y metadatos. Un buen prompt reduce ambigüedades al declarar objetivo, datos que puede usar, límites y resultado requerido. Aun así, una instrucción detallada no garantiza que la respuesta sea cierta ni que se cumpla.
+
+La aplicación normalmente no concatena los roles como etiquetas improvisadas. Cada modelo de chat puede esperar una **plantilla de conversación** que convierte mensajes `system`, `user`, `assistant` y, cuando corresponda, resultados de herramientas en tokens y marcadores específicos. La plantilla forma parte del contrato de uso del modelo: dos modelos pueden recibir la misma conversación con una serialización diferente. Se debe usar la plantilla o processor que corresponda al checkpoint y verificar si el cliente la aplica automáticamente.
 
 Para cada comparación fijaremos antes una rúbrica. En una tarea de notas ficticias, por ejemplo, pediremos una lista de acuerdos y que cada elemento cite el fragmento fuente. En una tarea de programación, pediremos explicar el cambio antes de aplicarlo y definiremos qué prueba debe confirmarlo. Después se ejecuta el mismo prompt en el cliente mínimo y Codex, manteniendo las entradas y criterios. La persona revisa resultado y errores, no solo el tono convincente.
 
@@ -374,6 +445,7 @@ Una petición clara permite evaluar mejor, pero no elimina errores. Entradas, re
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Define la entrada conversacional como mensajes con roles y contenido. |
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Describe cómo adjuntar un archivo abierto, selección o chat al contexto de la petición. |
+| [Hugging Face: chat templates](https://huggingface.co/docs/transformers/chat_templating) | Explica cómo roles y contenido se convierten al formato que espera cada modelo conversacional. |
 
 ### 2.2. Tokens y tokenización
 
@@ -507,12 +579,116 @@ La ventana es un límite; la compactación cambia qué historial se envía; la c
 | [OpenAI API: prompt caching](https://developers.openai.com/api/docs/guides/prompt-caching) | Reutilización de prefijos y condiciones de caché de prompts en la API de OpenAI. |
 | [Hugging Face Transformers: cache strategies](https://huggingface.co/docs/transformers/en/kv_cache) | Opciones de gestión de memoria para cachés KV y dependencias de arquitectura. |
 
+### 2.5. Generación, parámetros y salidas estructuradas
+
+En un modelo generativo, cada paso produce puntuaciones para los tokens posibles; la estrategia de generación transforma esas puntuaciones en el siguiente token. Repite el proceso con el contexto actualizado hasta llegar a un límite o token de parada. La explicación detallada de la red neuronal corresponde a [la anatomía del LLM](Fundamentos-y-entrenamiento-de-modelos-de-IA#3-anatomía-de-un-llm); aquí nos interesa qué controles suele exponer el cliente y cómo afectan a la salida.
+
+**Greedy decoding** elige el token de puntuación mayor en cada paso. En estrategias de muestreo, parámetros como `temperature`, `top-k` o `top-p` modifican cuáles opciones permanecen y con qué probabilidad se seleccionan. `max_new_tokens` limita la longitud generada y las secuencias de parada pueden finalizar antes. El significado exacto, los valores predeterminados y la disponibilidad dependen del runtime, del endpoint y, a veces, del modelo. Reducir temperatura no vuelve verdadera una respuesta; puede hacer más repetible la selección sin corregir información incorrecta.
+
+En la prueba local registraremos los parámetros realmente configurados. En Codex compararemos la variación y el cumplimiento que observamos, sin adjudicar valores internos que la interfaz no muestre ni suponer que la opción tenga el mismo significado en ambos sistemas.
+
+Para integrar una salida con un programa, podemos pedir JSON en el prompt. Eso solo guía el modelo: puede devolver texto mal formado o valores que contradicen la tarea. Algunos servidores admiten **salida estructurada** con JSON Schema, gramáticas u otras restricciones durante la decodificación. Esta opción reduce errores de formato, pero no demuestra que los datos sean ciertos ni que cumplan reglas de negocio. La aplicación debe validar sintaxis, tipos, rangos y significado antes de usar la salida.
+
+| Control o comprobación | Qué afecta | Límite que conviene recordar |
+|---|---|---|
+| `temperature`, `top-k`, `top-p` | Selección entre posibles tokens en cada paso. | Los nombres y valores predeterminados varían entre runtimes; no son una medida de conocimiento. |
+| Máximo de tokens y parada | Cuándo se detiene la generación. | Una respuesta cortada puede parecer completa aunque no lo sea. |
+| Prompt que solicita JSON | La forma que el modelo intenta producir. | No impone por sí solo un formato válido. |
+| JSON Schema/gramática restringida | Limita las secuencias válidas que puede generar una implementación compatible. | Una salida sintácticamente válida puede ser falsa o semánticamente inválida. |
+
+> TODO — Código principal: comparar varias configuraciones sobre una tarea de extracción fija; validar cada salida primero como JSON y después contra reglas semánticas. Si el runtime admite JSON Schema restringido, contrastarlo con JSON solicitado solo en el prompt.
+>
+> TODO — Recurso visual principal: mostrar puntuaciones → selección del siguiente token → repetición de generación, y separar validación sintáctica de validación semántica.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Pensar que temperatura es un control de “inteligencia”. | Tratarla como un parámetro de selección y medir su efecto en la tarea. |
+| Suponer que los parámetros tienen el mismo valor por defecto en todos los runtimes. | Registrar endpoint, versión y configuración efectiva. |
+| Confundir petición de JSON con salida garantizada. | Parsear y validar la respuesta; usar restricciones solo si el runtime las soporta. |
+| Dar por correcta una salida porque cumple un esquema. | Comprobar también evidencia, valores permitidos y reglas semánticas. |
+
+#### 💡 Resumen
+
+Los parámetros influyen en cómo se eligen tokens y cuándo termina la generación. El formato puede pedirse en lenguaje natural o restringirse técnicamente si el runtime lo permite. Validez de formato y corrección de contenido son comprobaciones distintas.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Instrucciones y prompts](#21-instrucciones-prompts-y-salidas-comprobables) | El prompt define objetivo y forma esperada, pero no sustituye validación. |
+| [Tokens](#22-tokens-y-tokenización) | La generación avanza y suele medirse en tokens del tokenizer del modelo. |
+| [Bucle del agente](Codex-y-agente-local#31-bucle-del-agente-y-llamadas-a-herramientas) | El arnés puede interpretar una llamada estructurada, validarla y ejecutar una herramienta. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Hugging Face: parámetros de generación](https://huggingface.co/docs/transformers/main_classes/text_generation) | Temperature, top-k/top-p, longitud máxima y estrategias de caché en generación. |
+| [vLLM: structured outputs](https://docs.vllm.ai/en/stable/features/structured_outputs/) | Salidas restringidas por JSON Schema, regex o gramática y soporte concreto del servidor. |
+| [Hugging Face: chat templates](https://huggingface.co/docs/transformers/chat_templating) | La plantilla puede incluir marcadores de formato y mensajes específicos del modelo. |
+
+### 2.6. Modelos multimodales: texto, imagen, audio y vídeo
+
+Un modelo **multimodal** puede procesar más de una modalidad, pero la interfaz suele preparar cada medio antes de la inferencia. Una imagen puede convertirse en parches o recortes; el audio puede transformarse en tokens de audio o texto; un vídeo puede representarse como una secuencia de fotogramas muestreados. El modelo puede compartir parte de su arquitectura entre modalidades o integrarse en un sistema que encadena componentes especializados. Por eso hay que revisar la tarjeta del modelo y su processor, no inferir capacidades por el nombre del producto.
+
+| Entrada/salida | Qué suele hacer el sistema | Coste o límite a observar |
+|---|---|---|
+| Imagen | Decodifica y escala la imagen; el processor crea la representación que espera el modelo. | Resolución, cantidad de recortes/parches, memoria y tokens visuales. |
+| Audio de entrada | Recibe audio para transcribirlo o interpretarlo; algunos modelos procesan audio directamente y otros usan una etapa de reconocimiento. | Duración, frecuencia de muestreo, ruido, idioma y latencia. |
+| Audio de salida | Genera voz o audio, a veces junto a texto y fragmentos alineados. | Tiempo de generación, calidad, voz disponible y soporte del runtime. |
+| Vídeo | Selecciona fotogramas o procesa una secuencia visual junto con marcas temporales. | Duración, frecuencia de muestreo, resolución y coste acumulado de fotogramas. |
+
+En este tema la comparación multimodal depende del modelo escogido para el equipo. Si el candidato local no admite imagen, audio o vídeo, la prueba directa debe mostrar esa limitación; se podrá documentar el flujo con una fuente oficial y comparar una función de Codex solo cuando sea observable. No presentaremos una cadena de varios modelos (por ejemplo, voz a texto, LLM y texto a voz) como si fuera un único modelo multimodal.
+
+Los archivos multimedia también pueden contener datos sensibles o instrucciones hostiles. Antes de enviarlos a un servicio remoto se identifica dónde se procesan y qué información sale del equipo. En un flujo local, imágenes de alta resolución y vídeos largos pueden desbordar memoria o presupuesto: seleccionar recortes o fotogramas también es una decisión del arnés/processor.
+
+> TODO — Código principal: preparar un cliente para enviar una imagen y una pregunta a un modelo multimodal compatible, mostrando el processor, la petición y respuesta; añadir audio o vídeo solo si el candidato práctico lo soporta.
+>
+> TODO — Recurso visual principal: representar archivo → processor → representación de modalidad → modelo → respuesta, con una rama de fotogramas de vídeo y sus costes.
+>
+> TODO — Vídeo principal: el usuario graba una prueba local breve y compara la misma imagen con Codex si la función está disponible, indicando explícitamente qué componente procesa el medio.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Suponer que todos los modelos de chat entienden imágenes o audio. | Consultar las modalidades y formatos que soportan el checkpoint y runtime exactos. |
+| Llamar multimodal al sistema completo cuando usa modelos distintos en cadena. | Dibujar cada componente y qué transformación realiza. |
+| Enviar el vídeo completo creyendo que el modelo observa cada instante. | Revisar el muestreo de fotogramas, marcas temporales y límites del modelo. |
+| Comparar una entrada de texto con otra que también contiene imagen sin registrarlo. | Mantener modalidades y medios iguales en las condiciones comparadas. |
+| Ignorar privacidad al adjuntar imágenes o audio a una API remota. | Comprobar el destino del procesamiento y eliminar datos sensibles del ejemplo. |
+
+#### 💡 Resumen
+
+Las modalidades requieren formatos y preprocesamiento específicos. Revisar qué componentes procesan el medio, cuánto contexto y memoria consume y dónde se ejecuta permite distinguir la capacidad del modelo de la que aporta el sistema alrededor.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Elegir modelo y runtime](#13-elegir-instalar-y-comprobar-la-base-local) | La selección debe verificar modalidades admitidas y requisitos reales. |
+| [Tokens y tokenización](#22-tokens-y-tokenización) | El contenido visual y de audio también tiene una representación que afecta al presupuesto. |
+| [Memoria de inferencia](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Processor, activaciones y caché usan recursos además de los pesos. |
+| [Privacidad y contenido hostil](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción) | Los medios también pueden contener información privada o instrucciones no confiables. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Hugging Face: plantillas multimodales](https://huggingface.co/docs/transformers/main/chat_templating_multimodal) | Contenido tipado para imagen/vídeo y preprocesamiento mediante `Processor`. |
+| [Hugging Face: patrones de contenido de chat](https://huggingface.co/docs/transformers/chat_content_patterns) | Formatos de mensajes que combinan texto, imagen, vídeo y audio. |
+| [Hugging Face: tarea image-text-to-text](https://huggingface.co/docs/transformers/main/tasks/image_text_to_text) | Flujo de processor/modelo para recibir imagen y texto y generar una respuesta. |
+
 ### 💡 Ideas clave del apartado
 
 - Un prompt es la información que se presenta al modelo; el resultado necesita criterios de verificación.
 - Tokens y ventana dependen del modelo y configuración, no de que haya o no un agente.
 - Historial, recuperación y selección de archivos son funciones de gestión que una aplicación puede añadir.
 - Compactación, prompt caching y KV cache ahorran cosas distintas y no son intercambiables.
+- Los parámetros influyen en la generación; un formato estructurado aún necesita validación semántica.
+- Imagen, audio y vídeo requieren soporte y preprocesamiento explícitos, y cambian el uso de recursos.
 
 ---
 

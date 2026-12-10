@@ -63,6 +63,9 @@ En cada ejecución se registra el modelo y versión si están visibles, runtime,
 | Efectos | Llamadas, archivos modificados, acciones rechazadas y resultado final. | Diferenciar acción solicitada de acción completada. |
 | Tiempo | Latencia, duración total y revisión humana. | Separar espera del trabajo activo. |
 | Recursos | RAM/CPU/GPU local y conteos de tokens cuando estén disponibles. | Registrar cómo se midió; las interfaces pueden exponer datos distintos. |
+| Generación | Variación entre respuestas, cumplimiento de formato y validez semántica. | JSON válido no significa respuesta correcta. |
+| Recuperación | Si los fragmentos relevantes aparecen entre los resultados y sostienen la respuesta. | Medir retrieval y generación por separado; no puntuar solo la respuesta final. |
+| Servicio | TTFT, intervalos entre tokens, tiempo total y solicitudes concurrentes. | Mantener igual carga, hardware y longitudes; algunos productos no exponen estas métricas. |
 | Supervisión | Aprobaciones, correcciones, reintentos y cambios humanos. | El resultado autónomo no es la única medida de utilidad. |
 | Robustez | Variación entre ejecuciones, fallos y recuperación. | Un caso correcto no demuestra desempeño general. |
 
@@ -239,7 +242,8 @@ El proyecto final retoma las tareas cotidianas y de programación de la primera 
 3. **Construcción progresiva:** arnés local con el contexto, las herramientas, permisos, instrucciones, skills, integración MCP y/o coordinación que se hayan aprobado y podido validar.
 4. **Pruebas de dos tareas:** una cotidiana con datos ficticios y otra de programación en un repositorio de práctica; incluir cambios, diffs o resultados verificables.
 5. **Informe comparativo:** configuración, medidas, intervención humana, fallos, resultados y límites de comparabilidad para modelo directo, agente local por etapas y Codex.
-6. **Revisión de seguridad:** límites de acceso, prueba de contenido hostil, tratamiento de datos, registro y procedimiento de recuperación.
+6. **Evaluación de generación y contexto:** comprobar parámetros, formato estructurado, recuperación de documentos y calidad de la respuesta por separado.
+7. **Revisión de servicio y seguridad:** límites de acceso, prueba de contenido hostil, tratamiento de datos, registro, métricas disponibles y procedimiento de recuperación.
 
 No es requisito que el agente local reproduzca todas las funciones de Codex. El éxito consiste en explicar qué aporta cada capa, demostrar el recorrido de una acción con evidencia y justificar qué similitudes y diferencias se observaron. Las herramientas no se añadirán por cantidad: cada una debe servir a una necesidad y contar con una prueba y un límite definidos.
 
@@ -256,6 +260,8 @@ No es requisito que el agente local reproduzca todas las funciones de Codex. El 
 | Las capas están diferenciadas. | Diagrama y explicación de modelo, runtime, cliente, arnés y herramientas usadas. |
 | La acción sobre el equipo es observable. | Logs saneados, diffs y comprobaciones del estado final. |
 | La comparación es reproducible. | Entradas, rúbricas, versiones y configuración registradas. |
+| Generación y RAG se evalúan. | Validez estructural y semántica, fuentes recuperadas y fidelidad de respuesta anotadas por separado. |
+| El rendimiento se interpreta con contexto. | Peticiones, tamaños, concurrencia, hardware y métricas disponibles quedan registrados. |
 | Los errores se informan. | Casos fallidos, diferencias y limitaciones incluidos en el informe. |
 | Los permisos están justificados. | Alcance mínimo, datos sintéticos y procedimiento de recuperación. |
 

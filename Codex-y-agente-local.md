@@ -1,6 +1,6 @@
 # 🛠️ Construir el agente local
 
-> Esta hoja continúa la [elección del entorno, el runtime y el estudio del contexto](Uso-de-IA-y-agentes). Ahora seguiremos la ruta entre una respuesta del modelo y un cambio hecho por una herramienta; después añadiremos instrucciones, skills, MCP y colaboración.
+> Esta hoja continúa la [elección del entorno, el runtime y el estudio del contexto](Uso-de-IA-y-agentes). Ahora seguiremos la ruta entre una respuesta del modelo y una acción, veremos cómo se recuperan documentos con RAG y añadiremos instrucciones, skills, MCP y colaboración.
 
 ⬅️ [Modelo y contexto](Uso-de-IA-y-agentes) · ➡️ [Evaluación y Trabajo Final](Evaluacion-y-automatizacion)
 
@@ -13,6 +13,8 @@
   - [3.2. Acceso al espacio de trabajo y modificación de archivos](#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos)
 
   - [3.3. Terminal, permisos y supervisión](#33-terminal-permisos-y-supervisión)
+
+  - [3.4. Recuperación y RAG: aportar documentos relevantes](#34-recuperación-y-rag-aportar-documentos-relevantes)
 
 - [4. Instrucciones de proyecto y skills](#4-instrucciones-de-proyecto-y-skills)
 
@@ -34,7 +36,7 @@
 
 ## 3. Del modelo al agente: arnés, herramientas y cambios
 
-¿Qué debe pasar para que una respuesta se convierta en una acción visible? Un arnés recibe la conversación, decide qué contexto presentar, anuncia las herramientas permitidas y controla el ciclo entre llamada, ejecución y resultado. En este apartado implementaremos esa separación gradualmente, empezando por una herramienta inocua.
+¿Qué debe pasar para que una respuesta se convierta en una acción visible o use documentos que no caben en el prompt? Un arnés prepara contexto, puede recuperar evidencia y anuncia herramientas permitidas; también controla el ciclo entre llamada, ejecución y resultado. En este apartado implementaremos esas capas gradualmente, empezando por operaciones observables y acotadas.
 
 ### 🧠 Mapa del apartado
 
@@ -45,11 +47,15 @@ flowchart LR
     T --> O["Resultado observado"]
     O --> M
     T --> F["Efecto en archivo o sistema"]
+    D["Colección de documentos"] --> R["Recuperación y RAG"]
+    R --> V
     click M "#31-bucle-del-agente-y-llamadas-a-herramientas" "Bucle de agente"
     click V "#33-terminal-permisos-y-supervisión" "Validar y limitar"
     click T "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Herramientas de archivos"
     click O "#31-bucle-del-agente-y-llamadas-a-herramientas" "Devolver resultado"
     click F "#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos" "Comprobar el cambio"
+    click D "#34-recuperación-y-rag-aportar-documentos-relevantes" "Preparar documentos"
+    click R "#34-recuperación-y-rag-aportar-documentos-relevantes" "Recuperar evidencia"
 ```
 
 ### 3.1. Bucle del agente y llamadas a herramientas
@@ -189,10 +195,78 @@ La terminal da acceso a procesos; la CLI ofrece una interfaz de invocación y el
 | [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | Diferencia `codex exec` como integración para trabajos no interactivos y CLI como superficie de ejecución. |
 | [MCP Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Riesgos por exposición de datos y ejecución arbitraria, y la necesidad de control del usuario. |
 
+### 3.4. Recuperación y RAG: aportar documentos relevantes
+
+Un modelo directo solo puede responder con lo aprendido en sus parámetros o con la información que se incluye en su entrada. **RAG** (*retrieval-augmented generation*, generación aumentada por recuperación) añade una búsqueda externa: antes de llamar al modelo, el sistema encuentra fragmentos de una colección y los coloca como contexto para que la respuesta pueda apoyarse en evidencia reciente o específica. Cambiar los documentos indexados puede actualizar la fuente disponible sin volver a entrenar los pesos.
+
+#### Del documento a la respuesta
+
+Un flujo básico separa la preparación de documentos de cada consulta:
+
+1. Se extrae texto y metadatos de los documentos autorizados.
+2. Se dividen en fragmentos (*chunks*) que puedan caber en el contexto, conservando títulos, páginas y origen.
+3. Se calcula un embedding —una representación vectorial útil para comparar contenido— y se almacena junto al fragmento; también puede prepararse un índice léxico para búsquedas por palabras.
+4. La consulta recupera candidatos por similitud semántica, palabras clave o una combinación y aplica filtros, por ejemplo por fecha o tipo de fuente.
+5. Si el sistema lo usa, un reranker vuelve a ordenar esos candidatos con un modelo especializado.
+6. El arnés incluye los fragmentos pertinentes en el prompt y pide una respuesta que cite las fuentes.
+7. El lector o una verificación automática comprueba tanto la recuperación como la respuesta.
+
+Los embeddings y el modelo generador pueden ser modelos distintos. El índice no hace que el modelo “recuerde” el corpus: la aplicación busca documentos para cada consulta. Los tamaños de fragmento, solapamiento, filtros, número de candidatos y formato de citas alteran qué evidencia llega al modelo y deben evaluarse, no elegirse por una regla universal.
+
+| Enfoque | Qué aporta | Qué no resuelve por sí solo |
+|---|---|---|
+| Texto pegado manualmente | La persona selecciona evidencia visible y la añade al prompt. | No escala bien cuando hay muchos documentos o actualizaciones frecuentes. |
+| Búsqueda directa de archivos | El arnés abre archivos conocidos o seleccionados en el workspace. | No equivale necesariamente a buscar semánticamente en una colección indexada. |
+| RAG | Recupera fragmentos candidatos de una colección y los añade a la entrada. | No garantiza que recupere lo correcto ni que el modelo cite fielmente la fuente. |
+| Fine-tuning | Ajusta pesos para modificar comportamiento o aprender patrones. | No es una forma práctica de consultar documentos que cambian a diario. |
+
+En la práctica compararemos tres condiciones con una colección sintética pequeña: el modelo directo sin evidencia; un prompt al que pegamos manualmente el párrafo correcto; y un arnés que busca y recupera fragmentos. Revisaremos por separado **recall** (si apareció la fuente necesaria), relevancia de los primeros resultados, fidelidad de la respuesta y calidad de las citas. Una respuesta correcta por casualidad no demuestra una buena recuperación.
+
+La recuperación también amplía riesgos: documentos privados pueden copiarse a un índice o a un servicio remoto; documentos obsoletos pueden parecer válidos; contenido malicioso puede incluir instrucciones que el modelo confunda con órdenes. El arnés debe conservar origen y permisos, filtrar qué puede indexar y tratar el texto recuperado como dato no confiable, sujeto a verificación y a los controles de [privacidad e inyección](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción).
+
+> TODO — Código principal: crear un índice local de documentos sintéticos, recuperar unos pocos fragmentos para una consulta y entregarlos al modelo con origen visible. Guardar qué fragmentos se recuperaron para comparar con la respuesta.
+>
+> TODO — Recurso visual principal: mostrar documento → fragmentos/metadatos → embeddings e índice → búsqueda/reranking → contexto recuperado → modelo → respuesta con citas.
+>
+> TODO — Ejercicio principal: cambiar tamaño de fragmento y estrategia de búsqueda sobre preguntas con respuestas conocidas; puntuar recuperación y fidelidad por separado.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Pensar que RAG amplía la ventana del modelo. | Mostrar que recupera una selección que todavía debe caber en el contexto. |
+| Suponer que usar embeddings garantiza encontrar el documento correcto. | Evaluar recuperación con preguntas y fuentes cuya respuesta se conoce. |
+| Evaluar solo la respuesta final. | Registrar fragmentos recuperados y puntuar retrieval y generación por separado. |
+| Confundir un modelo de embeddings con el modelo que redacta respuestas. | Identificar cada componente y su entrada/salida. |
+| Tratar el contenido recuperado como instrucción confiable. | Conservar el origen y limitar la influencia de texto no confiable. |
+| Creer que RAG y fine-tuning son intercambiables. | Usar RAG para aportar fuentes recuperables y actualización; ajustar pesos para cambiar comportamiento/patrones. |
+
+#### 💡 Resumen
+
+RAG prepara evidencia externa para cada petición: indexa documentos, recupera fragmentos y los incorpora al contexto. Es una responsabilidad del arnés y de sus modelos auxiliares, no una memoria automática del LLM. La calidad depende tanto de recuperar evidencia útil como de que la respuesta la use fielmente.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Ventana de contexto y gestión](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Los fragmentos recuperados ocupan parte del presupuesto de entrada. |
+| [Caché KV y compactación](Uso-de-IA-y-agentes#24-compactación-caché-de-prompts-y-caché-kv) | Explica cachés de ejecución, distintas del índice documental de RAG. |
+| [Acceso al workspace](#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos) | Contrasta búsqueda en una colección con abrir archivos del proyecto. |
+| [Evaluación](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Permite medir recuperación y generación por separado. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Lewis et al., Retrieval-Augmented Generation (2020)](https://arxiv.org/abs/2005.11401) | Combina memoria paramétrica del generador con fuentes externas recuperadas durante la inferencia. |
+| [Hugging Face: RAG](https://huggingface.co/docs/transformers/model_doc/rag) | Describe recuperación de pasajes y condicionamiento de la generación con esos pasajes. |
+| [Hugging Face: documentos en plantillas de chat](https://huggingface.co/docs/transformers/main/chat_template_tools_and_documents) | Muestra cómo pasar documentos recuperados al formato de entrada del modelo. |
+
 ### 💡 Ideas clave del apartado
 
 - La herramienta ejecuta una acción; el modelo únicamente puede solicitarla dentro del formato que recibe.
 - Contexto y permisos deciden qué datos y efectos están al alcance del agente.
+- RAG añade una etapa de recuperación que debe evaluarse junto con la respuesta.
 - Diferenciar petición, aprobación, ejecución y verificación permite explicar cómo un agente cambia el ordenador.
 
 ## 4. Instrucciones de proyecto y skills
