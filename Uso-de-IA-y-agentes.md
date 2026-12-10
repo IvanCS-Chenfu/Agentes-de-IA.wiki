@@ -25,7 +25,7 @@ La elección final del modelo y runtime queda pendiente del apartado 1. Las func
 
 - [1. Elegir e instalar el entorno local](#1-elegir-e-instalar-el-entorno-local)
 
-  - [1.1. Del ordenador y las tareas a requisitos concretos](#11-del-ordenador-y-las-tareas-a-requisitos-concretos)
+  - [1.1. Del ordenador a requisitos concretos](#11-del-ordenador-a-requisitos-concretos)
 
   - [1.2. Qué hace un modelo y qué aporta un runtime](#12-qué-hace-un-modelo-y-qué-aporta-un-runtime)
 
@@ -119,21 +119,21 @@ flowchart LR
 
 ## 1. Elegir e instalar el entorno local
 
-¿Qué combinación de modelo y software se ajusta al ordenador y a las tareas? La respuesta requiere separar requisitos del trabajo, capacidades del modelo y funciones del programa que lo ejecuta. También requiere una primera prueba mínima, para no atribuir al modelo capacidades que aparecen solo después de conectar herramientas.
+¿Qué combinación de modelo y software se ajusta a los recursos y condiciones de uso, y qué puede hacer el modelo antes de añadirle un agente? Primero se inspeccionará el equipo; después se separarán las capas que intervienen y se probará la base local antes de añadir herramientas. Las tareas y resultados comparativos se presentarán en los subapartados donde se ejecuten.
 
 ### 🧠 Mapa del apartado
 
 ```mermaid
 flowchart LR
-    T["Tareas y límites"] --> H["Hardware disponible"]
+    T["Condiciones de uso"] --> H["Hardware disponible"]
     H --> R["Modelo y runtime candidatos"]
     R --> M["Memoria y carga de pesos"]
     M --> B["Prueba directa local"]
     B --> V["API, streaming y medición"]
     V --> I["Optimización y escalado"]
     B --> C["Comparación inicial con Codex"]
-    click T "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Definir tareas"
-    click H "#11-del-ordenador-y-las-tareas-a-requisitos-concretos" "Inspeccionar el equipo"
+    click T "#11-del-ordenador-a-requisitos-concretos" "Condiciones de uso"
+    click H "#11-del-ordenador-a-requisitos-concretos" "Inspeccionar el equipo"
     click R "#12-qué-hace-un-modelo-y-qué-aporta-un-runtime" "Entender las capas"
     click M "#14-memoria-de-inferencia-cuantización-y-carga-desde-disco" "Entender memoria y carga"
     click V "#15-servir-un-modelo-apis-streaming-y-rendimiento" "Servir y medir"
@@ -142,25 +142,95 @@ flowchart LR
     click C "#13-elegir-instalar-y-comprobar-la-base-local" "Comparar con Codex"
 ```
 
-### 1.1. Del ordenador y las tareas a requisitos concretos
+### 1.1. Del ordenador a requisitos concretos
 
-Antes de descargar pesos, hay que definir qué se quiere hacer. Un modelo pequeño que clasifica notas cortas puede ser suficiente para una tarea; un agente que debe editar proyectos, seguir instrucciones largas y revisar múltiples archivos necesita más capacidad de modelo y más componentes de software. La selección también depende del tiempo aceptable, la privacidad y la energía disponible.
+Antes de descargar pesos, conviene conocer los límites del equipo y las condiciones de uso: qué datos pueden salir del ordenador, cuánto tiempo puede tardar una respuesta y qué espacio hay disponible. Las tareas concretas y sus criterios de éxito se presentarán en los subapartados donde comparemos modelos o sistemas; aquí nos centraremos en averiguar qué recursos ofrece este equipo.
+
+También condicionan la elección la conexión de red, el presupuesto, la privacidad y el consumo de energía aceptable. Esta consulta de inventario no mide potencia eléctrica ni temperatura; tampoco se debe tratar el TDP publicado de un procesador como una medición del consumo de todo el equipo. Si esos límites son decisivos, habrá que registrarlos por separado con una herramienta de medición apropiada.
 
 #### Qué observar del equipo
 
-La ficha de hardware debe registrar sistema operativo y arquitectura, CPU, memoria RAM disponible, GPU y VRAM (si la hay), espacio de almacenamiento, controladores y aceleradores compatibles. Conviene distinguir las especificaciones nominales de los recursos realmente libres: el entorno gráfico y otros procesos ya consumen memoria. Para una carga local sostenida también importan temperatura, consumo y velocidad percibida.
+La ficha de hardware recoge sistema operativo y arquitectura, CPU, memoria RAM, GPU, memoria gráfica que el sistema expone, espacio libre y controladores. Conviene separar tres cosas: las especificaciones del fabricante, los recursos visibles ahora y la compatibilidad efectiva con el runtime que se vaya a instalar. La memoria disponible cambia con las aplicaciones abiertas; tener una GPU detectada tampoco demuestra que un runtime concreto pueda usarla.
 
-La inferencia no se ejecuta necesariamente en la misma parte del equipo. Un runtime puede usar CPU, GPU compatible, acelerador dedicado o una combinación. El hecho de tener una GPU integrada no garantiza que un backend concreto pueda utilizarla; esa compatibilidad se verifica para el sistema, la versión y el runtime elegidos.
+La inferencia local puede ejecutarse en CPU, GPU compatible, acelerador dedicado o una combinación. En una GPU integrada, la memoria de gráficos puede depender de la RAM y de la reserva configurada por el firmware; no hay que atribuirle una cifra de VRAM dedicada que el sistema no haya informado. La compatibilidad con el runtime se comprobará más adelante, junto con la selección del modelo.
 
-#### Definir tareas y criterio de éxito
+#### Inventario observado desde la terminal
 
-Las comparaciones del tema usarán dos clases de tarea: una cotidiana con datos ficticios y otra de programación en un repositorio de práctica. Cada tarea tendrá una entrada fija, un resultado esperado, restricciones y una forma de comprobarlo. Por ejemplo, ante unas notas sintéticas, la respuesta puede resumir decisiones, pero cada decisión debe corresponder a una cita o fragmento del material; en el repositorio, un cambio debe producir un diff inspeccionable y una comprobación concreta.
+Los siguientes comandos de solo lectura se ejecutaron en la terminal disponible para esta sesión el **10 de diciembre de 2026**. Las salidas pueden variar si cambia el uso del equipo, el sistema operativo o la ruta consultada.
 
-La prueba con Codex permite observar el flujo en un entorno integrado con el editor. No se debe inferir de esa prueba que el procesamiento use la CPU o GPU local: hay que registrar el producto, modelo visible si se muestra, herramientas disponibles y configuración real. La prueba local posterior sí relaciona carga, latencia y recursos con este ordenador.
+**Sistema operativo**
 
-> TODO — Código principal: crear una ficha o script de solo lectura que registre sistema operativo, CPU, RAM, GPU/VRAM, espacio libre y aceleradores detectados. Servirá para justificar la selección sin cambiar la configuración del equipo.
->
-> TODO — Recurso visual principal: preparar una tabla de las dos tareas base con entradas, objetivos, límites y criterios de aceptación; hará comparables las pruebas posteriores.
+De la salida completa, esta es la línea relevante:
+
+```bash
+$ cat /etc/os-release
+PRETTY_NAME="Ubuntu 24.04.5 LTS"
+```
+
+La distribución informada es Ubuntu 24.04.5 LTS. Esto orienta qué comandos y runtimes podremos considerar; no determina por sí solo si un modelo concreto es compatible.
+
+**CPU y arquitectura**
+
+```bash
+$ lscpu | grep -E '^(Architecture|Model name|CPU[(]s[)]|Thread[(]s[)] per core|Core[(]s[)] per socket):'
+Architecture:                            x86_64
+CPU(s):                                  16
+Model name:                              AMD Ryzen 7 5700U with Radeon Graphics
+Thread(s) per core:                      2
+Core(s) per socket:                      8
+```
+
+El equipo informa 8 núcleos y 16 hilos de CPU. Los hilos son unidades de ejecución que el sistema operativo puede planificar; no equivalen a 16 núcleos físicos. AMD publica para el Ryzen 7 5700U 8 núcleos y 16 hilos, y especifica gráficos Radeon integrados. La CPU puede ejecutar inferencia, aunque el tiempo y tamaño de modelo admisible dependerán también de memoria, formato y runtime.
+
+**RAM y memoria de intercambio**
+
+```bash
+$ free -h
+               total        used        free      shared  buff/cache   available
+Mem:            13Gi       5.5Gi       4.2Gi        68Mi       4.2Gi       8.0Gi
+Swap:          4.0Gi       2.0Gi       2.0Gi
+```
+
+En el momento de la consulta, Linux veía 13 GiB de RAM utilizable y estimaba 8.0 GiB disponibles para iniciar aplicaciones sin recurrir a más intercambio. `free` significa memoria completamente desocupada; `available` es una estimación más útil para valorar una carga nueva porque tiene en cuenta memoria recuperable de cachés. También había 2.0 GiB de swap en uso. Estos valores son una fotografía del momento, no memoria garantizada para el modelo: el sistema y otros programas compiten por ella.
+
+**Espacio libre en el sistema de archivos del workspace**
+
+```bash
+$ df -h /
+Filesystem                         Size  Used Avail Use% Mounted on
+/dev/mapper/ubuntu--vg-ubuntu--lv  466G  148G  294G  34% /
+```
+
+El sistema de archivos raíz tiene 466 GiB, con 294 GiB disponibles en esa consulta; el workspace y la carpeta de modelos de este entorno están en ese mismo sistema de archivos. `df` informa del sistema de archivos que contiene la ruta indicada, no del tamaño de cada archivo ni necesariamente de todo el almacenamiento físico. El tamaño del archivo de pesos se comparará con este espacio cuando se elija candidato en el apartado 1.3.
+
+**GPU detectada y límite de esta sesión**
+
+```bash
+$ lspci -nn | grep -E 'VGA compatible controller|3D controller|Display controller'
+03:00.0 VGA compatible controller [0300]: Advanced Micro Devices, Inc. [AMD/ATI] Lucienne [1002:164c] (rev c1)
+
+$ lspci -k -s 03:00.0
+03:00.0 VGA compatible controller: Advanced Micro Devices, Inc. [AMD/ATI] Lucienne (rev c1)
+        Subsystem: Lenovo Lucienne
+        Kernel driver in use: amdgpu
+        Kernel modules: amdgpu
+```
+
+La consulta identifica gráficos AMD integrados de la familia Lucienne y muestra que el kernel tiene asociado el controlador `amdgpu`. La ficha de AMD del procesador especifica Radeon Graphics con 8 núcleos gráficos y una frecuencia gráfica de hasta 1.9 GHz. La salida de `lspci` no da una cantidad de memoria gráfica disponible para inferencia.
+
+```bash
+$ ls -l /dev/dri
+ls: cannot access '/dev/dri': No such file or directory
+
+$ glxinfo -B
+Error: unable to open display :0
+```
+
+Esta sesión no expone `/dev/dri` y `glxinfo` no puede conectarse a una pantalla. Por ello, podemos registrar qué GPU y controlador detectó `lspci`, pero no confirmar desde esta sesión que el runtime vaya a acceder a la GPU, medir memoria gráfica utilizable ni verificar aceleración de cómputo. Esa compatibilidad queda pendiente para el apartado 1.3, en el entorno donde se instale el runtime. La ausencia de `/dev/dri` aquí describe el acceso de esta sesión; no demuestra que la GPU física del equipo no exista.
+
+AMD publica las características del procesador y de sus gráficos, mientras que la documentación del controlador `amdgpu` distingue memoria de vídeo local y páginas de memoria del sistema accesibles a la GPU. Son datos de arquitectura; no sustituyen una medición de memoria libre ni una prueba del runtime concreto.
+
+El perfil sirve para descartar supuestos y preparar la selección, no para declarar ya que un modelo cabe o que funcionará rápido. En el apartado 1.3 compararemos candidatos y contrastaremos estimaciones con la carga real. La comparación posterior con un servicio remoto tampoco convierte sus recursos de servidor en requisitos de hardware de este ordenador.
 
 #### ⚠️ Errores frecuentes
 
@@ -168,26 +238,30 @@ La prueba con Codex permite observar el flujo en un entorno integrado con el edi
 |---|---|
 | Elegir por número de parámetros sin medir memoria o compatibilidad. | Registrar la carga real, el uso de memoria y el backend disponible en el equipo. |
 | Confundir la GPU instalada con una GPU compatible con cualquier runtime. | Comprobar soporte explícito de dispositivo, controlador y versión durante la selección. |
-| Comparar una tarea local y otra remota con datos o criterios distintos. | Congelar entradas y rúbricas antes de ejecutar cada sistema. |
-| Suponer que Codex usa recursos de cómputo de este portátil. | Registrar dónde se ejecuta cada parte según la configuración comprobada. |
+| Suponer que un servicio remoto requiere la GPU o la VRAM de este portátil. | Separar los requisitos del equipo local de los recursos de infraestructura que no se exponen al usuario. |
 
 #### 💡 Resumen
 
-La elección parte de tareas verificables y recursos medidos. Hardware, modalidad de ejecución, privacidad y criterio de éxito determinan los candidatos que merece la pena probar.
+El inventario ayuda a descartar supuestos sobre sistema, CPU, RAM, almacenamiento y GPU. La compatibilidad y el rendimiento de cada candidato se comprobarán al elegir e instalar un runtime.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
 | [Hardware y eficiencia](Hardware-y-familias-de-modelos#5-hardware-eficiencia-y-práctica-local) | Amplía memoria, aceleración y límites físicos de los modelos locales. |
-| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Reutiliza las tareas y criterios definidos aquí. |
+| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Explica cómo fijar tareas, condiciones y criterios al realizar comparaciones posteriores. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Ollama: API de chat](https://docs.ollama.com/api/chat) | La API expone el nombre del modelo, mensajes y métricas de carga/inferencia, útiles para observar una ejecución local. |
-| [Codex en el IDE](https://developers.openai.com/codex/ide) | Describe el uso de archivos abiertos y selecciones del editor como contexto en la extensión. |
+| [AMD Ryzen 7 5700U: especificaciones](https://www.amd.com/en/support/downloads/drivers.html/processors/ryzen/ryzen-5000-series/amd-ryzen-7-5700u.html) | Núcleos/hilos del procesador y características publicadas de sus gráficos Radeon integrados. |
+| [`os-release(5)`](https://www.freedesktop.org/software/systemd/man/latest/os-release.html) | Define el propósito de campos como `PRETTY_NAME` que identifican la distribución. |
+| [`lscpu(1)`](https://www.man7.org/linux/man-pages/man1/lscpu.1.html) | Campos de arquitectura, procesadores, hilos y núcleos que expone el comando. |
+| [`free(1)`](https://www.man7.org/linux/man-pages/man1/free.1.html) | Diferencia entre memoria libre y la estimación `available`, además del estado de swap. |
+| [`df(1)`](https://man7.org/linux/man-pages/man1/df.1.html) | Espacio del sistema de archivos que contiene la ruta consultada. |
+| [`lspci(8)`](https://man7.org/linux/man-pages/man8/lspci.8.html) | Detección de dispositivos PCI y consulta de controladores asociados. |
+| [Documentación del kernel Linux: controlador `amdgpu`](https://kernel.org/doc/html/v6.15/gpu/amdgpu/driver-core.html) | Distingue memoria de vídeo local de memoria del sistema accesible por la GPU, incluidas las APUs. |
 
 ### 1.2. Qué hace un modelo y qué aporta un runtime
 
@@ -246,7 +320,7 @@ El modelo genera a partir de una entrada; el runtime ejecuta los pesos; el clien
 
 ### 1.3. Elegir, instalar y comprobar la base local
 
-El modelo local y su runtime se elegirán al iniciar la parte práctica, con el inventario del equipo y las tareas de 1.1. No basta con escoger el modelo más capaz en una tabla: su cuantización, backend, idioma, licencia, memoria necesaria, calidad al usar herramientas y velocidad efectiva también afectan al resultado. Las cifras publicadas no sustituyen una prueba en este ordenador.
+El modelo local y su runtime se elegirán al iniciar la parte práctica, con el inventario del equipo de 1.1 y los requisitos de uso que se acuerden. No basta con escoger el modelo más capaz en una tabla: su cuantización, backend, idioma, licencia, memoria necesaria, calidad al usar herramientas y velocidad efectiva también afectan al resultado. En esta comparación se incluirán, según las fuentes públicas consultadas, los datos disponibles de GPT-6 Luna y se marcarán como no publicados los detalles de sus pesos o hardware de inferencia que no se encuentren divulgados. Las cifras publicadas no sustituyen una prueba en este ordenador.
 
 La comparación distinguirá familias de modelos según su tarea: modelos de chat/instrucción, razonamiento, código, embeddings, reranking y multimodales. **LLM** y **SLM** son categorías prácticas, no una frontera de tamaño universal: valoraremos calidad por tarea, recursos y latencia. La cuantización reduce bits usados para representar pesos, pero por sí sola no convierte un modelo en SLM ni cambia la tarea para la que fue diseñado.
 
@@ -277,7 +351,7 @@ La selección final queda abierta hasta verificar candidatos en el equipo. La in
 
 | Contenido | Relación |
 |---|---|
-| [Elección de hardware](#11-del-ordenador-y-las-tareas-a-requisitos-concretos) | Proporciona límites físicos y objetivos de uso. |
+| [Elección de hardware](#11-del-ordenador-a-requisitos-concretos) | Proporciona límites físicos y objetivos de uso. |
 | [Comparación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define cómo conservar una línea base. |
 
 #### 📚 Fuentes
@@ -286,6 +360,8 @@ La selección final queda abierta hasta verificar candidatos en el equipo. La in
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campos de petición y métricas que pueden registrarse para una ejecución local. |
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Instalación y flujo de uso de Codex en editores compatibles, incluido VS Code. |
+| [OpenAI API: GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Datos de uso publicados para el modelo hospedado; la ficha consultada no especifica parámetros ni GPU/VRAM de inferencia. |
+| [Epoch AI: GPT-6 Luna](https://epoch.ai/models/gpt-6-luna) | Registro independiente de metadatos públicos; informa como desconocidos el número de parámetros y el hardware de entrenamiento. |
 
 ### 1.4. Memoria de inferencia, cuantización y carga desde disco
 
