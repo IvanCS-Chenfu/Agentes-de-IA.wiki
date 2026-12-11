@@ -404,7 +404,68 @@ Swap:  total 4.0Gi  used 2.9Gi  free 1.1Gi
 
 Son cifras de una sesión y pueden variar con otras aplicaciones. En la consulta de 1.1 había 8.0 GiB disponibles y 2.0 GiB de swap en uso; al cargar el modelo quedaron 2.4 GiB disponibles y el uso de swap observado subió a 2.9 GiB. La configuración de 9B, por tanto, **funciona pero deja poco margen**. Los 13 GiB no se deben interpretar como memoria íntegra para los pesos: también hacen falta recursos para contexto, buffers, runtime, sistema y otras aplicaciones. Si el equipo se queda sin memoria o se necesita más velocidad, convendrá reducir contexto/carga o probar una variante menor.
 
-**Comprobación de conexión.** Antes de la comparación, el cliente mínimo envió una petición breve a Qwen y recibió `MODELO DISPONIBLE`. Esta comprobación confirmó que Ollama y el cliente podían comunicarse; no medía calidad. La comparación siguiente usa una tarea con resultado verificable.
+#### Ejecutar el cliente mínimo
+
+El [cliente mínimo del proyecto](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py) envía **una única petición** a Qwen, imprime el texto recibido y muestra las métricas de la API. No inicia una conversación interactiva, no conserva los turnos anteriores y no ejecuta herramientas.
+
+Con Ollama activo en una terminal, ejecuta desde la raíz de `Agentes-de-IA`:
+
+```bash
+python3 repo/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py "Responde exactamente con: MODELO DISPONIBLE"
+```
+
+El texto entre comillas es el argumento obligatorio `prompt`; contiene el mensaje que se envía al modelo. Si se ejecuta el archivo sin ese argumento, `argparse` avisa que falta `prompt` y termina. Las opciones `--model`, `--url` y `--context` permiten cambiar, respectivamente, la etiqueta del modelo, la dirección de la API y el contexto solicitado. Por defecto usa `qwen3.5:9b`, `http://127.0.0.1:11434/api/chat` y 4096 tokens.
+
+#### Qué petición envía a Ollama
+
+El cliente construye este cuerpo JSON y lo envía por HTTP `POST`:
+
+```python
+payload = {
+    "model": args.model,
+    "messages": [{"role": "user", "content": args.prompt}],
+    "stream": False,
+    "think": False,
+    "options": {
+        "num_ctx": args.context,
+        "num_predict": 256,
+        "temperature": 0.2,
+    },
+}
+```
+
+`model` selecciona el modelo instalado; `messages` lleva el prompt como un único mensaje de usuario; `stream:false` espera la respuesta completa antes de mostrarla; `think:false` solicita una respuesta sin salida de razonamiento; y `options` fija el contexto pedido, el máximo de 256 tokens generados y la temperatura. El cliente no envía historial, herramientas ni semilla, por lo que distintas ejecuciones pueden producir textos distintos.
+
+La petición se convierte en bytes JSON y se envía al endpoint configurado:
+
+```python
+request = Request(
+    args.url,
+    data=json.dumps(payload).encode("utf-8"),
+    headers={"Content-Type": "application/json"},
+    method="POST",
+)
+with urlopen(request, timeout=600) as response:
+    result = json.load(response)
+```
+
+Una llamada equivalente directamente con `curl`, sin ejecutar el archivo Python, es:
+
+```bash
+curl -sS http://127.0.0.1:11434/api/chat \
+  -H 'Content-Type: application/json' \
+  -d '{
+    "model": "qwen3.5:9b",
+    "messages": [{"role": "user", "content": "Responde exactamente con: MODELO DISPONIBLE"}],
+    "stream": false,
+    "think": false,
+    "options": {"num_ctx": 4096, "num_predict": 256, "temperature": 0.2}
+  }'
+```
+
+Ollama devuelve un objeto JSON. El cliente imprime `message.content` y extrae `prompt_eval_count`, `eval_count` y las duraciones de carga, prompt y generación. Las duraciones de la API vienen en nanosegundos; la función `segundos` las divide por mil millones antes de mostrarlas. Si Ollama no está activo, la conexión falla y el programa presenta un mensaje de error.
+
+La prueba breve de conexión recibió `MODELO DISPONIBLE`; eso confirmó que el cliente y Ollama se comunicaban, no que la respuesta del modelo fuera correcta. La comparación siguiente usa una tarea con resultado verificable.
 
 **Prueba común: cálculo de ventas.** En una ejecución se envió el mismo prompt a Codex y a Qwen, sin herramientas ni comandos:
 
@@ -492,7 +553,11 @@ Más adelante probaremos otra función: usar el modelo como despachador acotado 
 
 En los siguientes apartados añadiremos contexto, servicio, recuperación y herramientas una a una. Así podremos distinguir lo que aporta el modelo de lo que construye el cliente o arnés. Las comparaciones de tareas posteriores conservarán el prompt y sus criterios junto al subapartado correspondiente. Una respuesta generada no queda validada solo porque el runtime haya funcionado.
 
-> TODO — Vídeo principal: el usuario graba la instalación y la primera consulta local, muestra la diferencia entre runtime y cliente y compara esa petición con la misma en Codex.
+#### 📷 Conversación interactiva con Qwen
+
+![Captura de una conversación en la que Qwen recuerda el nombre indicado en el turno anterior y muestra las métricas de cada respuesta.](figuras/uso-de-ia-y-agentes/elegir-e-instalar-entorno-local/3_Conversacion_Qwen.png)
+
+En esta sesión interactiva, el usuario primero indica su nombre y después pregunta cuál es; Qwen recupera el dato del historial de la conversación. La terminal también muestra el tiempo y los tokens de cada respuesta. La imagen ilustra el contexto mantenido durante una sesión abierta, no una memoria persistente entre sesiones.
 
 #### ⚠️ Errores frecuentes
 
