@@ -404,15 +404,50 @@ Swap:  total 4.0Gi  used 2.9Gi  free 1.1Gi
 
 Son cifras de una sesión y pueden variar con otras aplicaciones. En la consulta de 1.1 había 8.0 GiB disponibles y 2.0 GiB de swap en uso; al cargar el modelo quedaron 2.4 GiB disponibles y el uso de swap observado subió a 2.9 GiB. La configuración de 9B, por tanto, **funciona pero deja poco margen**. Los 13 GiB no se deben interpretar como memoria íntegra para los pesos: también hacen falta recursos para contexto, buffers, runtime, sistema y otras aplicaciones. Si el equipo se queda sin memoria o se necesita más velocidad, convendrá reducir contexto/carga o probar una variante menor.
 
+#### Hablar con Qwen desde la terminal
+
+El script [hablar_con_qwen.sh](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh) prepara una sesión interactiva con Ollama. A diferencia del cliente Python, permite escribir varios turnos en la misma conversación.
+
+Si has clonado el repositorio publicado, ejecútalo desde su raíz:
+
+```bash
+./uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh
+```
+
+En el workspace educativo completo de este proyecto, los recursos están dentro de `repo/`, por lo que la ruta equivalente desde su raíz es:
+
+```bash
+./repo/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh
+```
+
+El script no instala Ollama. Primero comprueba que exista el comando y que se haya abierto desde una terminal. Después comprueba el servidor con `ollama list`: si no responde, ejecuta `ollama serve` en segundo plano y espera a que esté listo. Al iniciarlo de esa forma, define `OLLAMA_MODELS` para que los pesos descargados queden dentro del repositorio y excluidos de Git: en un clon descargado desde GitHub, la ruta es `modelos/almacen/`; dentro del workspace educativo completo es `repo/modelos/almacen/`.
+
+Luego ejecuta `ollama show qwen3.5:9b` para comprobar si el modelo está disponible. Si falta, pregunta antes de descargarlo con `ollama pull qwen3.5:9b`; la descarga observada ocupa aproximadamente 6,6 GB. Finalmente, `ollama run qwen3.5:9b` abre el chat en la terminal. Escribe los mensajes en el prompt `>>>` y sal con `/bye`.
+
+| Comando o instrucción | Función en el script |
+|---|---|
+| `command -v ollama` | Comprueba que Ollama esté instalado y accesible en `PATH`. |
+| `OLLAMA_HOST=127.0.0.1:11434` | Hace que el cliente de línea de comandos se conecte al servidor local esperado. |
+| `OLLAMA_MODELS="$MODEL_DIR" ollama serve` | Inicia el servidor y le indica dónde guardar los modelos nuevos. Esta variable solo configura el proceso que inicia el script. |
+| `ollama list` | Comprueba si el servidor responde y lista los modelos locales. |
+| `ollama show qwen3.5:9b` | Comprueba si la etiqueta del modelo está instalada. |
+| `ollama pull qwen3.5:9b` | Descarga el modelo, pero solo después de que la persona lo acepte. |
+| `ollama run qwen3.5:9b` | Inicia la conversación interactiva con el modelo. |
+| `trap ... EXIT` y `kill` | Al salir, detienen el servidor únicamente si lo inició este script; un servidor preexistente se reutiliza y permanece activo. |
+
+Si Ollama ya estaba activo, el script lo reutiliza. No puede cambiar el almacén que ese servidor ya tiene configurado, por lo que el modelo podría descargarse en la ruta establecida por esa instalación. Si el script inició el servidor, lo cierra al salir; si la persona inició Ollama por su cuenta, no lo detiene.
+
 #### Ejecutar el cliente mínimo
 
 El [cliente mínimo del proyecto](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py) envía **una única petición** a Qwen, imprime el texto recibido y muestra las métricas de la API. No inicia una conversación interactiva, no conserva los turnos anteriores y no ejecuta herramientas.
 
-Con Ollama activo en una terminal, ejecuta desde la raíz de `Agentes-de-IA`:
+Con Ollama activo, ejecuta desde la raíz del repositorio clonado:
 
 ```bash
-python3 repo/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py "Responde exactamente con: MODELO DISPONIBLE"
+python3 uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py "Responde exactamente con: MODELO DISPONIBLE"
 ```
+
+Si trabajas desde la raíz del workspace educativo completo, añade `repo/` delante de esa ruta.
 
 El texto entre comillas es el argumento obligatorio `prompt`; contiene el mensaje que se envía al modelo. Si se ejecuta el archivo sin ese argumento, `argparse` avisa que falta `prompt` y termina. Las opciones `--model`, `--url` y `--context` permiten cambiar, respectivamente, la etiqueta del modelo, la dirección de la API y el contexto solicitado. Por defecto usa `qwen3.5:9b`, `http://127.0.0.1:11434/api/chat` y 4096 tokens.
 
@@ -466,6 +501,13 @@ curl -sS http://127.0.0.1:11434/api/chat \
 Ollama devuelve un objeto JSON. El cliente imprime `message.content` y extrae `prompt_eval_count`, `eval_count` y las duraciones de carga, prompt y generación. Las duraciones de la API vienen en nanosegundos; la función `segundos` las divide por mil millones antes de mostrarlas. Si Ollama no está activo, la conexión falla y el programa presenta un mensaje de error.
 
 La prueba breve de conexión recibió `MODELO DISPONIBLE`; eso confirmó que el cliente y Ollama se comunicaban, no que la respuesta del modelo fuera correcta. La comparación siguiente usa una tarea con resultado verificable.
+
+| Recorrido | Script | Comportamiento |
+|---|---|---|
+| Conversación interactiva | `hablar_con_qwen.sh` | Usa `ollama run`; conserva el contexto de los turnos dentro de esa sesión de terminal. |
+| Petición aislada | `cliente_minimo.py` | Hace un `POST` a `/api/chat` con un único mensaje y termina después de mostrar respuesta y métricas. |
+
+La [guía README del repositorio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/README.md) reúne los requisitos y los comandos para instalar Ollama, descargar Qwen y ejecutar cada recorrido desde un clon nuevo.
 
 **Prueba común: cálculo de ventas.** En una ejecución se envió el mismo prompt a Codex y a Qwen, sin herramientas ni comandos:
 
@@ -586,6 +628,7 @@ Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración
 | Fuente | Concepto respaldado |
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campos de petición y métricas que pueden registrarse para una ejecución local. |
+| [Ollama: CLI](https://docs.ollama.com/cli) | Uso de `ollama serve`, `list`, `show`, `pull` y `run`, y conversación interactiva desde la terminal. |
 | [Ollama: descarga e instalación para Linux](https://ollama.com/download/linux) | Procedimiento de instalación del runtime y disponibilidad de la descarga manual. |
 | [Ollama: biblioteca de Qwen3.5](https://ollama.com/library/qwen3.5) | Etiquetas, tamaños, cuantizaciones, capacidades y licencia que publica el registro para los modelos de la familia. |
 | [Qwen3.5-9B: ficha oficial del modelo](https://huggingface.co/Qwen/Qwen3.5-9B) | Arquitectura, capacidades declaradas de razonamiento y uso de herramientas, licencia e información de Qwen-Agent; no sustituyen las mediciones de este portátil. |
