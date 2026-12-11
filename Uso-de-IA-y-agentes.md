@@ -406,18 +406,18 @@ Son cifras de una sesión y pueden variar con otras aplicaciones. En la consulta
 
 #### Hablar con Qwen desde la terminal
 
-El script [hablar_con_qwen.sh](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh) prepara una sesión interactiva con Ollama. A diferencia del cliente Python, permite escribir varios turnos en la misma conversación.
+El script [3_hablar_con_qwen.sh](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/3_hablar_con_qwen.sh) prepara una sesión interactiva con Ollama. A diferencia del cliente Python, permite escribir varios turnos en la misma conversación.
 
 Si has clonado el repositorio publicado, ejecútalo desde su raíz:
 
 ```bash
-./uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh
+./uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/3_hablar_con_qwen.sh
 ```
 
 En el workspace educativo completo de este proyecto, los recursos están dentro de `repo/`, por lo que la ruta equivalente desde su raíz es:
 
 ```bash
-./repo/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/hablar_con_qwen.sh
+./repo/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/3_hablar_con_qwen.sh
 ```
 
 El script no instala Ollama. Primero comprueba que exista el comando y que se haya abierto desde una terminal. Después comprueba el servidor con `ollama list`: si no responde, ejecuta `ollama serve` en segundo plano y espera a que esté listo. Al iniciarlo de esa forma, define `OLLAMA_MODELS` para que los pesos descargados queden dentro del repositorio y excluidos de Git: en un clon descargado desde GitHub, la ruta es `modelos/almacen/`; dentro del workspace educativo completo es `repo/modelos/almacen/`.
@@ -439,12 +439,12 @@ Si Ollama ya estaba activo, el script lo reutiliza. No puede cambiar el almacén
 
 #### Ejecutar el cliente mínimo
 
-El [cliente mínimo del proyecto](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py) envía **una única petición** a Qwen, imprime el texto recibido y muestra las métricas de la API. No inicia una conversación interactiva, no conserva los turnos anteriores y no ejecuta herramientas.
+El [cliente mínimo del proyecto](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/3_cliente_minimo.py) envía **una única petición** a Qwen, imprime el texto recibido y muestra las métricas de la API. No inicia una conversación interactiva, no conserva los turnos anteriores y no ejecuta herramientas.
 
 Con Ollama activo, ejecuta desde la raíz del repositorio clonado:
 
 ```bash
-python3 uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/cliente_minimo.py "Responde exactamente con: MODELO DISPONIBLE"
+python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/3_cliente_minimo.py "Responde exactamente con: MODELO DISPONIBLE"
 ```
 
 Si trabajas desde la raíz del workspace educativo completo, añade `repo/` delante de esa ruta.
@@ -504,10 +504,10 @@ La prueba breve de conexión recibió `MODELO DISPONIBLE`; eso confirmó que el 
 
 | Recorrido | Script | Comportamiento |
 |---|---|---|
-| Conversación interactiva | `hablar_con_qwen.sh` | Usa `ollama run`; conserva el contexto de los turnos dentro de esa sesión de terminal. |
-| Petición aislada | `cliente_minimo.py` | Hace un `POST` a `/api/chat` con un único mensaje y termina después de mostrar respuesta y métricas. |
+| Conversación interactiva | `3_hablar_con_qwen.sh` | Usa `ollama run`; conserva el contexto de los turnos dentro de esa sesión de terminal. |
+| Petición aislada | `3_cliente_minimo.py` | Hace un `POST` a `/api/chat` con un único mensaje y termina después de mostrar respuesta y métricas. |
 
-La [guía README del repositorio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/elegir-e-instalar-entorno-local/README.md) reúne los requisitos y los comandos para instalar Ollama, descargar Qwen y ejecutar cada recorrido desde un clon nuevo.
+La [guía README del repositorio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md) reúne los requisitos y los comandos para instalar Ollama, descargar Qwen y ejecutar cada recorrido desde un clon nuevo.
 
 **Prueba común: cálculo de ventas.** En una ejecución se envió el mismo prompt a Codex y a Qwen, sin herramientas ni comandos:
 
@@ -597,7 +597,7 @@ En los siguientes apartados añadiremos contexto, servicio, recuperación y herr
 
 #### 📷 Conversación interactiva con Qwen
 
-![Captura de una conversación en la que Qwen recuerda el nombre indicado en el turno anterior y muestra las métricas de cada respuesta.](figuras/uso-de-ia-y-agentes/elegir-e-instalar-entorno-local/3_Conversacion_Qwen.png)
+![Captura de una conversación en la que Qwen recuerda el nombre indicado en el turno anterior y muestra las métricas de cada respuesta.](figuras/uso-de-ia-y-agentes/1_Elegir_Instalar_Entorno_Local/3_Conversacion_Qwen.png)
 
 En esta sesión interactiva, el usuario primero indica su nombre y después pregunta cuál es; Qwen recupera el dato del historial de la conversación. La terminal también muestra el tiempo y los tokens de cada respuesta. La imagen ilustra el contexto mantenido durante una sesión abierta, no una memoria persistente entre sesiones.
 
