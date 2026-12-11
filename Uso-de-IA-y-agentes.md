@@ -442,7 +442,53 @@ Estas dos medidas son tiempos de la ejecución en cada configuración, no una co
 
 La comprobación independiente es: 2 × 12,50 + 3 × 8,00 = 49,00 el 3 de enero; 1 × 12,50 + 4 × 3,25 = 25,50 el 4 de enero; y 2 × 8,00 = 16,00 el 5 de enero. El total correcto es **90,50** y la fecha con mayores ventas es **2026-01-03**. En esta ejecución Codex acertó los tres subtotales y el total; Qwen acertó la fecha máxima, pero calculó mal los dos primeros subtotales y el total. Es una sola prueba ilustrativa, no un benchmark general ni una conclusión sobre qué sistema es mejor.
 
-**Comprobación posterior con `think:true`.** Para averiguar si el primer resultado se debía únicamente al límite de salida de 256 tokens, se envió otra vez el mismo prompt a Qwen con `think:true` y `num_predict:1024`, manteniendo el contexto 4096 y la temperatura 0,2. Ollama devolvió un campo `message.thinking`, pero `message.content` quedó vacío al alcanzar los 1024 tokens generados. La generación tardó 279,761 s; con 14,177 s de carga y 10,350 s de procesamiento del prompt, el total de la API fue 304,303 s y el tiempo de pared medido, 304,40 s. Así que elevar el límite de 256 a 1024 no bastó para obtener el JSON final en esta ejecución. No se ha probado un límite aún mayor, y no se puede asegurar que solo aumentarlo vaya a producir una respuesta correcta.
+### Tres pruebas con el mismo prompt
+
+Para aislar el efecto del modo de razonamiento repetimos literalmente el prompt de ventas mostrado arriba con `qwen3.5:9b` (`Q4_K_M`), en CPU, contexto solicitado de 4096 tokens, temperatura 0,2 y semilla fija 42. No se proporcionó historial ni herramientas. La comparación inicial Codex/Qwen fue una ejecución anterior sin semilla fija; por eso la salida de Qwen difiere. En la API de Ollama, `think:true` permite que el modelo genere tokens en el campo de razonamiento antes de la respuesta final; `num_predict` limita los tokens generados en total.
+
+#### Prueba 1 — 256 tokens, sin thinking
+
+Configuración: `think:false`, `num_predict:256`. El modelo no generó campo de razonamiento y devolvió una respuesta en **25,78 s** de tiempo de pared (81 tokens generados; 25,647 s informados por la API).
+
+```json
+{"por_dia":{"2026-01-03":72.5,"2026-01-04":29.75,"2026-01-05":16.0},"total":118.25,"dia_mayor_venta":"2026-01-03"}
+```
+
+La respuesta no es correcta: los totales del 3 y 4 de enero y el total general están mal. Solo coincide la fecha con mayores ventas. El resultado correcto, comprobado con las multiplicaciones del prompt, es 49, 25,5 y 16 por día, y 90,5 en total.
+
+#### Prueba 2 — 256 tokens, con thinking
+
+Configuración: `think:true`, `num_predict:256`. Ollama devolvió el campo `message.thinking`, pero agotó los **256 tokens** sin escribir una respuesta en `message.content`. El tiempo de pared fue **75,26 s** (75,144 s informados por la API).
+
+```text
+message.thinking: presente
+message.content: ""
+eval_count: 256
+```
+
+Por tanto, el modelo no llegó a entregar el JSON que se le pidió. Activar thinking con el mismo límite no corrigió el cálculo: no hubo respuesta final que evaluar.
+
+#### Prueba 3 — thinking con límites crecientes
+
+Mantuvimos `think:true` y el resto de la configuración. Aumentamos `num_predict` progresivamente para comprobar si el modelo llegaba a terminar. En cada intento agotó el presupuesto completo y `message.content` quedó vacío:
+
+| `num_predict` | Tokens generados | Respuesta final | Tiempo de pared |
+|---:|---:|---|---:|
+| 512 | 512 | Vacía | 173,74 s |
+| 1024 | 1024 | Vacía | 307,01 s |
+| 1536 | 1536 | Vacía | 364,65 s |
+| 2048 | 2048 | Vacía | 494,96 s |
+| 3072 | 3072 | Vacía | 749,49 s |
+
+Con **3072 tokens**, Qwen tardó **12 min 29 s** y todavía no produjo la respuesta final. Se inició después una prueba con 4096, pero no se completó: el cliente cortó el primer intento al llegar a su timeout de 900 s y la repetición se interrumpió antes de recibir respuesta. No contamos esos intentos como resultados.
+
+### Qué podemos concluir de estas pruebas
+
+En esta tarea concreta, el modo sin thinking contestó relativamente antes, pero calculó mal; con thinking activado, el modelo dedicó cada límite probado al razonamiento y no llegó a contestar, incluso con 3072 tokens. En este equipo —Qwen3.5 9B cuantizado, Ollama en CPU y esta configuración— el coste de tiempo es demasiado alto para usarlo como razonador general y tampoco obtuvimos fiabilidad desactivando thinking.
+
+Esto **no demuestra que Qwen no esté diseñado para razonar en general**: su ficha oficial describe capacidades de razonamiento y de uso de herramientas. La conclusión de este ensayo se limita al modelo, runtime, hardware, prompt y parámetros medidos aquí. Para las tareas de este proyecto no dependeremos de Qwen para cálculos o razonamiento largo.
+
+Más adelante probaremos otra función: usar el modelo como despachador acotado que identifica qué agente o herramienta corresponde y le pasa la petición, por ejemplo a Codex para una tarea de agenda. El arnés tendría que proporcionarle ese mapa de agentes y ejecutar la llamada; no damos por demostrado todavía que Qwen seleccione bien o lo haga con rapidez. Un arnés puede delegar el trabajo, pero no convierte por sí mismo una respuesta errónea en una respuesta correcta.
 
 En los siguientes apartados añadiremos contexto, servicio, recuperación y herramientas una a una. Así podremos distinguir lo que aporta el modelo de lo que construye el cliente o arnés. Las comparaciones de tareas posteriores conservarán el prompt y sus criterios junto al subapartado correspondiente. Una respuesta generada no queda validada solo porque el runtime haya funcionado.
 
@@ -460,7 +506,7 @@ En los siguientes apartados añadiremos contexto, servicio, recuperación y herr
 
 #### 💡 Resumen
 
-Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración porque carga en el equipo, mientras que la descarga de 27B excede la RAM física. La prueba se ejecuta en CPU y deja poca memoria libre, así que la elección tiene un compromiso claro de velocidad y margen. El cliente directo confirma la instalación, pero sus respuestas aún necesitan validación. Herramientas y arnés se añadirán más adelante.
+Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración porque carga en el equipo, mientras que la descarga de 27B excede la RAM física. La carga funciona en CPU, aunque deja poco margen de memoria. En la prueba común, sin thinking dio una respuesta rápida pero incorrecta; con thinking no produjo respuesta final ni siquiera con 3072 tokens y 12 min 29 s. Este montaje no resulta práctico para razonamiento largo. En subapartados posteriores comprobaremos si puede servir como despachador limitado que delega en herramientas o agentes; esa posibilidad aún no está validada.
 
 #### 🔗 Contenido relacionado
 
@@ -477,7 +523,8 @@ Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Campos de petición y métricas que pueden registrarse para una ejecución local. |
 | [Ollama: descarga e instalación para Linux](https://ollama.com/download/linux) | Procedimiento de instalación del runtime y disponibilidad de la descarga manual. |
 | [Ollama: biblioteca de Qwen3.5](https://ollama.com/library/qwen3.5) | Etiquetas, tamaños, cuantizaciones, capacidades y licencia que publica el registro para los modelos de la familia. |
-| [Qwen3.5-9B: ficha oficial del modelo](https://huggingface.co/Qwen/Qwen3.5-9B) | Arquitectura, capacidades, licencia y resultados publicados por sus autores; no sustituyen las mediciones de este portátil. |
+| [Qwen3.5-9B: ficha oficial del modelo](https://huggingface.co/Qwen/Qwen3.5-9B) | Arquitectura, capacidades declaradas de razonamiento y uso de herramientas, licencia e información de Qwen-Agent; no sustituyen las mediciones de este portátil. |
+| [Ollama: llamadas a herramientas](https://docs.ollama.com/capabilities/tool-calling) | Cómo se definen herramientas para que un modelo las solicite y el cliente devuelva sus resultados; la integración futura aún debe probarse con esta configuración local. |
 | [OpenAI API: GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Modalidades, ventana de contexto y límites de salida documentados para el servicio; la ficha consultada no informa parámetros ni GPU/VRAM de inferencia. |
 ### 1.4. Memoria de inferencia, cuantización y carga desde disco
 
