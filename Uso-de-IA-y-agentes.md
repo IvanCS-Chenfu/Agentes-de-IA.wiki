@@ -19,7 +19,7 @@ Un modelo tiene desde el principio una ventana de contexto finita: es un límite
 
 Codex será un sistema de comparación, no un segundo modelo local ni una garantía de que las dos configuraciones usen los mismos pesos. En cada prueba indicaremos qué se observó en la configuración concreta y qué parte no se puede comparar directamente. Las primeras acciones locales se limitarán a datos ficticios y un repositorio de práctica.
 
-La elección final del modelo y runtime queda pendiente del apartado 1. Las funciones multimodales dependerán del candidato y hardware elegidos. La documentación describe conceptos y candidatos, pero no presenta como instalado ningún modelo o recurso práctico que aún no se haya probado.
+El modelo de trabajo se eligió en 1.3: Qwen3.5 9B con Ollama, probado en el equipo descrito allí. Sus resultados y límites pertenecen a esa configuración. Las funciones multimodales dependerán del candidato y hardware disponibles; no se atribuyen al modelo capacidades o mediciones que no se hayan comprobado.
 
 ## 📑 Índice maestro del tema
 
@@ -308,7 +308,7 @@ flowchart LR
         R2 -->|"prepara la entrada"| T2["Tokenizer y plantilla"]
         T2 -->|"tokens"| M2["Modelo y pesos"]
         M2 -->|"tokens generados"| T2
-        T2 -->|"texto o salida estructurada"| R2
+        T2 -->|"texto"| R2
         R2 --> API2
         API2 --> H
         H -->|"interpreta la salida y decide"| T["Herramienta"]
@@ -636,7 +636,17 @@ Qwen3.5 9B es la variante de mayor tamaño seleccionada para esta configuración
 | [OpenAI API: GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Modalidades, ventana de contexto y límites de salida documentados para el servicio; la ficha consultada no informa parámetros ni GPU/VRAM de inferencia. |
 ### 1.4. Memoria de inferencia, cuantización y carga desde disco
 
-Que el archivo de un modelo quepa en el SSD no significa que pueda ejecutarse dentro de la RAM disponible. Durante inferencia, además de los pesos pueden ocupar memoria los buffers del runtime, estados intermedios, la caché KV, el sistema operativo y otras aplicaciones. La cifra útil es el pico de memoria del proceso bajo una configuración concreta, no solo el tamaño de descarga.
+Que el archivo de un modelo quepa en el SSD no significa que pueda ejecutarse con la memoria disponible. Durante inferencia compiten por recursos los pesos, los buffers y estados temporales del runtime, la caché KV, el sistema operativo y otras aplicaciones. Como primera aproximación, el presupuesto debe contemplar **pesos + memoria de trabajo del runtime + caché KV + sistema y aplicaciones**; no es una fórmula exacta, porque el formato, el backend y la forma de medir cada componente cambian el resultado. Registra por separado el tamaño del archivo y las medidas de memoria, indicando si describen el proceso del modelo o el sistema completo.
+
+En la prueba de 1.3, el archivo de Qwen3.5 9B ocupa 6,6 GB y el equipo tiene 13 GiB de RAM. Durante la ejecución se observaron 2,4 GiB disponibles y 2,9 GiB de swap en uso. Esos valores muestran presión sobre la memoria, pero `free` mide el sistema completo: por sí solos no aíslan cuánta memoria pertenecía a los pesos, al runtime o a otros procesos.
+
+El **swap** es espacio de almacenamiento que el sistema operativo puede usar para páginas de memoria que no mantiene en RAM. No equivale a RAM ni al *streaming* de pesos que organiza un runtime: el sistema operativo y la aplicación toman esas decisiones en capas distintas. Un valor de swap en uso es una señal que conviene registrar, no una medida directa del trabajo realizado por el modelo.
+
+![Diagrama de checkpoint en SSD, pesos y buffers en RAM/VRAM, caché KV y las diferencias entre cuantización y carga bajo demanda.](figuras/uso-de-ia-y-agentes/1_Elegir_Instalar_Entorno_Local/4_Memoria_Inferencia.svg)
+
+El diagrama resume dos decisiones distintas: **cuántos bytes representan los pesos** y **en qué nivel de memoria residen mientras se usan**. La caché KV es otro consumidor y depende, entre otras cosas, del contexto y la arquitectura. Los nombres RAM y VRAM señalan niveles habituales, pero un equipo integrado puede compartir memoria física; no hay que sumar cifras como si siempre fueran bancos independientes.
+
+El [SVG del diagrama](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/1_Elegir_Instalar_Entorno_Local/4_Memoria_Inferencia.svg) también está disponible como archivo editable en el repositorio de materiales.
 
 #### Cuantización y movimiento de pesos
 
@@ -646,21 +656,28 @@ Algunos runtimes pueden mantener parte de los pesos en RAM/VRAM y cargar o mapea
 
 #### Caso de estudio: Kimi K3 en `kimi-k3-in-c`
 
-El proyecto público [`kimi-k3-in-c`](https://github.com/FareedKhan-dev/kimi-k3-in-c) implementa inferencia para Kimi K3 en C y describe un modo de unos 8 GB de memoria residente. Su documentación informa de un checkpoint de 1,56 TB y de *streaming* de partes del modelo desde NVMe. Aprovecha que Kimi K3 es una arquitectura *Mixture of Experts*: el enrutador selecciona algunos expertos por token y la implementación puede leer los pesos que necesita en lugar de tener todo el checkpoint cargado en RAM.
+El proyecto público [`kimi-k3-in-c`](https://github.com/FareedKhan-dev/kimi-k3-in-c) implementa inferencia para Kimi K3 en C y publica una ejecución con un presupuesto de memoria de 8 GB. La documentación describe un checkpoint de 1,56 TB y lectura de partes de los pesos desde NVMe. Kimi K3 es una arquitectura *Mixture of Experts* (MoE): el enrutador selecciona expertos para cada token y esta implementación administra qué partes del modelo mantiene residentes y cuáles vuelve a leer. Es una estrategia muy específica del modelo y del motor; no se puede trasladar sin más a cualquier checkpoint o runtime.
 
-Hay que interpretar el titular con cuidado. Las mediciones documentadas proceden de una máquina AMD EPYC de 124 vCPU, 228 GiB de RAM y NVMe de 3,2 GB/s a la que se aplicaron límites de memoria; para el presupuesto de 8 GB se registran 8,24 GB de RSS máximo y aproximadamente 32,69 segundos por token en esa prueba. Es evidencia de que una implementación puede operar bajo ese presupuesto de memoria, no una garantía de que un portátil común con 8 GB y un SSD cualquiera dé el mismo rendimiento. El espacio en disco necesario, la velocidad de lectura, la CPU, el tamaño del contexto y la duración de salida siguen importando.
+Hay que interpretar el titular con cuidado. La campaña publicada se ejecutó en una máquina AMD EPYC 7763 con 124 vCPU, 228 GiB de RAM y NVMe medido a 3,2 GB/s; el presupuesto de 8 GB se impuso con un límite de memoria. En esa fila se informa de 8,24 GB de RSS máximo y 32,69 segundos por token. El documento también comunica una dispersión del 33,1 % entre tres ejecuciones idénticas. Por tanto, esos segundos describen una medición concreta y ruidosa, no una promesa de velocidad ni una comparación estable con un portátil. El espacio en disco, el ancho de banda, la CPU, el contexto y la duración de la generación siguen siendo relevantes.
 
-El proyecto informa además de salidas idénticas entre varios presupuestos de memoria para sus pruebas controladas. Eso se refiere a esa implementación, checkpoint y configuración medidos; no significa que cualquier modo de *streaming*, cuantización, runtime o muestreo produzca siempre exactamente la misma salida.
+El proyecto informa de secuencias de tokens idénticas para los doce presupuestos probados con el mismo binario y prompt. Ese resultado pertenece a esa implementación, checkpoint, tarea y método de decodificación; no significa que cualquier modo de *streaming*, cuantización, runtime o muestreo produzca siempre la misma salida.
 
-> TODO — Código principal: medir en el equipo el uso de memoria, velocidad y espacio ocupado de dos configuraciones de un modelo viable; contrastar carga residente con una opción de *offloading/streaming* solo si el runtime escogido la soporta. El recurso enseñará el intercambio entre RAM, almacenamiento y latencia sin descargar Kimi K3.
->
-> TODO — Recurso visual principal: representar RAM, VRAM y SSD como niveles con distintas capacidades y velocidades; mostrar qué parte permanece residente, qué se trae bajo demanda y dónde crece la caché KV.
+#### 🧪 Ejemplo integrado: observar dos tamaños de contexto
+
+El programa [`4_medicion_memoria.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py) envía la misma petición a Qwen3.5 9B solicitando contextos de 2048 y 4096 tokens. Compara los tiempos y contadores devueltos por Ollama, junto con muestras de memoria disponible y swap del sistema. No mide la RAM exclusiva del proceso del modelo, y cada configuración se ejecuta una sola vez; sirve para observar qué datos recoger y sus límites, no para afirmar un benchmark.
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py
+```
+
+La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md) explica los requisitos, el CSV y cómo interpretar las medidas globales. La prueba necesita Linux, Ollama activo y el modelo descargado; no descarga pesos ni prueba *offloading/streaming*.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
 | Inferir la RAM necesaria únicamente del tamaño del checkpoint. | Añadir cachés, buffers, contexto y procesos del sistema; medir el pico real. |
+| Interpretar la memoria disponible del sistema como RSS del modelo. | Indicar si cada cifra procede del sistema completo, de Ollama o del proceso de inferencia; no atribuirlas a otra capa. |
 | Afirmar que los pesos “se buscan en disco” sin explicar el coste. | Indicar lecturas por token, ancho de banda, capacidad de disco y latencia. |
 | Suponer que cuantizar y hacer *streaming* son la misma técnica. | Separar cambio de precisión de movimiento y carga de pesos. |
 | Tomar el caso Kimi de 8 GB como garantía para un portátil corriente. | Citar el equipo y las condiciones de la medición, además del límite de memoria. |
@@ -683,7 +700,8 @@ Cuantización reduce bits por peso; *offloading* y *streaming* reducen cuántos 
 |---|---|
 | [Kimi K3 in C: repositorio](https://github.com/FareedKhan-dev/kimi-k3-in-c) | Implementación, arquitectura y modo de inferencia en un presupuesto de memoria limitado. |
 | [Kimi K3 in C: datos de medición](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/data/README.md) | Equipo y almacenamiento usados en la campaña de medición; limitación de los resultados. |
-| [Kimi K3 in C: rendimiento](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/PERFORMANCE.md) | Presupuestos medidos, memoria RSS, lecturas por token y latencia informada. |
+| [Kimi K3 in C: rendimiento](https://github.com/FareedKhan-dev/kimi-k3-in-c/blob/main/docs/PERFORMANCE.md) | Presupuestos medidos, RSS, lecturas por token, latencia y dispersión entre ejecuciones. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Métricas que devuelve el runtime para una petición, como tokens y duraciones; no son una medición directa de toda la RAM del sistema. |
 | [Hardware y familias de modelos](Hardware-y-familias-de-modelos#5-hardware-eficiencia-y-práctica-local) | Cuantización, memoria de pesos y rendimiento local. |
 
 ### 1.5. Servir un modelo: APIs, streaming y rendimiento

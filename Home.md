@@ -58,9 +58,9 @@ El primer tema explica los modelos y sus límites. El segundo se puede leer de f
 
 ## 🧪 Prácticas y recursos
 
-Los ejercicios, códigos integrados, figuras y vídeos completos se desarrollarán subapartado por subapartado después de aceptar la primera versión del tema 2. Cada TODO indica qué recurso se preparará y qué idea debe ayudar a comprobar.
+La primera versión de **Uso de IA y agentes** ya está aceptada. Sus ejercicios, códigos y figuras se desarrollan subapartado por subapartado; cada TODO indica qué recurso queda pendiente y qué idea ayudará a comprobar.
 
-El itinerario práctico comenzará por **Uso de IA y agentes**: primero se elegirá e instalará el modelo/runtime tras revisar hardware y tareas; luego se añadirá cada capacidad local de manera gradual. El tema de fundamentos ya está explicado en esta versión, pero sus recursos prácticos quedarán en TODO mientras avanzamos por el tema 2.
+El itinerario práctico continúa por **Uso de IA y agentes**. El 1.3 ya cuenta con sus pruebas y guía; el 1.4 incorpora un programa para comparar Qwen3.5 9B con dos contextos y un diagrama de memoria de inferencia. La ejecución contra Ollama real queda pendiente porque no se pudo conectar desde la sesión de preparación. El tema de fundamentos está explicado en esta versión, pero sus recursos prácticos siguen pendientes mientras avanzamos por el tema 2.
 
 ## 🔗 Conexiones
 
