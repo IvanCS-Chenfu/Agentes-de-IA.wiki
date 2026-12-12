@@ -682,6 +682,29 @@ python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicio
 
 La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md) explica los requisitos y las columnas `load_*` y `execution_*`. La prueba necesita Linux, Ollama activo y el modelo descargado; no descarga pesos ni prueba *offloading/streaming*.
 
+#### 💬 Ejemplo integrado: una conversación con 2048 y 8192 tokens
+
+El script [`4_conversacion_contexto.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_conversacion_contexto.py) repite en dos sesiones la misma secuencia de mensajes: saludo, nombre, afición, preguntas de recuerdo y cálculo, y tres notas largas que hacen crecer el historial. Cada turno envía a Ollama el historial anterior junto con el mensaje nuevo, como requiere la [API de chat](https://github.com/ollama/ollama/blob/main/docs/api.md). El límite de contexto determina cuántos tokens puede procesar el modelo y un tamaño mayor requiere más memoria, según la [documentación de contexto de Ollama](https://github.com/ollama/ollama/blob/main/docs/context-length.mdx).
+
+Esta ejecución de Qwen3.5 9B sobre CPU registra el tiempo total de cada respuesta y los tokens procesados:
+
+| Turno | Mensaje | Tokens 2048 | Respuesta 2048 | Tokens 8192 | Respuesta 8192 |
+|---:|---|---:|---:|---:|---:|
+| 1 | Saludo | 48 | 4,38 s | 48 | 5,74 s |
+| 2 | Nombre | 73 | 4,56 s | 73 | 6,15 s |
+| 3 | Afición | 101 | 9,97 s | 101 | 11,15 s |
+| 4 | Recuerdo del nombre | 147 | 5,35 s | 147 | 5,75 s |
+| 5 | Cálculo | 181 | 5,54 s | 181 | 5,85 s |
+| 6 | Recuerdo de la afición | 210 | 4,63 s | 210 | 4,85 s |
+| 7 | Nota larga 1 | 1344 | 57,68 s | 1344 | 60,29 s |
+| 8 | Nota larga 2 | 1202 | 59,85 s | 2505 | 61,61 s |
+| 9 | Nota larga 3 | 1203 | 59,42 s | 3667 | 54,12 s |
+| 10 | Recuerdo final | 1281 | 14,12 s | 3718 | 11,69 s |
+
+Ollama aceptó todas las peticiones de ambas sesiones. Con 2048, el recuento de tokens procesados bajó de 1344 a unos 1200 al crecer la conversación; al final el modelo ya no recordó el nombre ni la afición. Con 8192, el historial llegó a 3718 tokens y el modelo respondió correctamente «Jose Luis», «ingeniería» y «180». En esta prueba el límite pequeño no detuvo la API: el efecto visible fue perder información antigua del contexto.
+
+Las latencias de las respuestas cortas fueron parecidas y no crecieron de forma uniforme con el contexto. Las notas largas tardaron unos 54–62 s en ambos casos; el coste dominante fue procesar una entrada extensa. Cada tamaño se ejecutó una vez, por lo que estos tiempos describen esta máquina y no establecen que uno sea siempre más rápido. La guía del ejercicio documenta la ejecución, el CSV y sus límites.
+
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
