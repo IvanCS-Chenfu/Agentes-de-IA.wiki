@@ -664,7 +664,9 @@ El proyecto informa de secuencias de tokens idénticas para los doce presupuesto
 
 #### 🧪 Ejemplo integrado: observar dos tamaños de contexto
 
-El programa [`4_medicion_memoria.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py) envía la misma petición a Qwen3.5 9B solicitando contextos de 2048 y 4096 tokens. Compara los tiempos y contadores devueltos por Ollama, junto con muestras de memoria disponible y swap del sistema. No mide la RAM exclusiva del proceso del modelo, y cada configuración se ejecuta una sola vez; sirve para observar qué datos recoger y sus límites, no para afirmar un benchmark.
+El programa [`4_medicion_memoria.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py) envía la misma petición a Qwen3.5 9B solicitando contextos de 2048 y 4096 tokens. Antes de cada consulta descarga el modelo de la memoria de Ollama; así, ambas mediciones incluyen la carga del modelo. Compara los tiempos y contadores devueltos por Ollama, junto con muestras de memoria disponible y swap del sistema. No mide la RAM exclusiva del proceso del modelo, y cada configuración se ejecuta una sola vez; sirve para observar qué datos recoger y sus límites, no para afirmar un benchmark. El orden fijo, la caché del sistema y la carga de fondo todavía pueden afectar a la segunda medición.
+
+En una ejecución de referencia con Ollama sobre CPU y 13,5 GiB de RAM, ambas solicitudes cargaron el modelo (12,91 y 13,15 s). El tiempo total fue de 42,24 y 42,19 s. La caída muestreada de memoria disponible fue de 6801 MiB con 2048 y 6998 MiB con 4096; el swap máximo observado fue de 3074 y 3085 MiB, respectivamente. Son medidas globales de una sola ejecución: sugieren más presión de memoria en esa solicitud con contexto mayor, pero no permiten atribuir toda la diferencia al contexto ni generalizarla a otros equipos.
 
 ```bash
 python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py
