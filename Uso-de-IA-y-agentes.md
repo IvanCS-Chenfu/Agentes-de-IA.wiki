@@ -945,11 +945,58 @@ Estas formas se pueden combinar en sistemas multi-GPU y multi-nodo. Antes de dis
 
 Para el itinerario local basta con comprender las métricas y medir optimizaciones que soporte el runtime y el hardware escogido. El diagrama de sistemas grandes enseña la arquitectura, pero no se presentará como práctica local si no hay los aceleradores necesarios.
 
-> TODO — Código/configuración principal: perfilar una generación antes y después de activar una función de batching, speculative decoding o caché que soporte el runtime elegido; informar hardware, concurrencia, tokens de entrada/salida, memoria, latencia y posibles diferencias de rendimiento.
->
-> TODO — Recurso visual principal: animar peticiones que entran y salen del continuous batch, asignación de bloques KV, etapas prefill/decode y un borrador de tokens verificado por el modelo objetivo.
->
-> TODO — Tabla/ejercicio: comparar paralelismo tensorial, pipeline, de datos y de expertos mediante diagramas y elegir una opción para escenarios de capacidad y concurrencia.
+#### Práctica: dos clientes y el límite paralelo de Ollama
+
+El cliente [6_comparar_paralelismo.py](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/6_comparar_paralelismo.py) envía dos peticiones iguales primero en secuencia y después a la vez. Compara dos configuraciones de servidor, `OLLAMA_NUM_PARALLEL=1` y `2`. Calienta el modelo antes de medir, así que las tablas reflejan ejecución con el modelo residente. El contexto solicitado es 2048 tokens y la salida está limitada a 64.
+
+La configuración se fija al arrancar el servidor, no desde cada petición. Con el servidor Ollama cerrado, inicia cada caso desde la raíz del clon:
+
+```bash
+OLLAMA_MODELS="$PWD/modelos/almacen" OLLAMA_NUM_PARALLEL=1 ollama serve
+```
+
+En otra terminal, desde la raíz del clon, ejecuta el cliente y guarda su CSV:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/6_comparar_paralelismo.py --server-parallelism 1 > /tmp/ollama_paralelo_1.csv
+```
+
+Detén Ollama con `Ctrl+C`, vuelve a iniciarlo con `OLLAMA_NUM_PARALLEL=2` y repite el cliente con `--server-parallelism 2`. Conserva la salida de inicio para comprobar el ajuste: en esta ejecución Ollama lanzó el runner con `-c 2048 -np 1` y `-c 4096 -np 2`, respectivamente. `--server-parallelism` queda registrado en el CSV como etiqueta; el programa no puede verificar por sí solo el entorno efectivo del proceso servidor.
+
+![Diagrama del ciclo prefill/decode y la caché KV, el reemplazo de peticiones en batching continuo, el efecto de permitir una o dos solicitudes paralelas y la verificación de tokens especulativos.](figuras/uso-de-ia-y-agentes/1_Elegir_Instalar_Entorno_Local/6_Optimizacion_Inferencia.svg)
+
+El [SVG editable](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/1_Elegir_Instalar_Entorno_Local/6_Optimizacion_Inferencia.svg) ayuda a distinguir mecanismos que reducen espera, reutilizan memoria o proponen tokens. El experimento mide el efecto visible de la concurrencia configurada; no demuestra que este runtime use el batching continuo o la paginación KV de vLLM.
+
+Las dos configuraciones se ejecutaron una vez, con Ollama 0.40.21, Qwen3.5 9B `Q4_K_M`, Ryzen 7 5700U, 13 GiB de RAM y ejecución en CPU. El modelo se calentó antes de medir. En cada solicitud la API informó 58 tokens de entrada y 38 de salida; las cuatro respuestas de cada caso copiaron el texto esperado. La memoria se muestreó cada 0,1 s aproximadamente.
+
+| Límite del servidor | Cliente concurrente | TTFT | Tiempo de respuesta | Generación API | Tokens/s API |
+|---:|---|---:|---:|---:|---:|
+| 1 | 1 | 11,749 s | 22,941 s | 11,191 s | 3,395 |
+| 1 | 2 | 0,479 s | 11,285 s | 10,805 s | 3,517 |
+| 2 | 1 | 1,077 s | 15,168 s | 14,089 s | 2,697 |
+| 2 | 2 | 0,422 s | 14,888 s | 14,461 s | 2,628 |
+
+| Configuración durante las dos peticiones simultáneas | Tiempo hasta que terminan ambas | Tokens/s agregados de pared | RSS máximo de Ollama | RAM disponible mínima | Swap usado máximo |
+|---|---:|---:|---:|---:|---:|
+| `OLLAMA_NUM_PARALLEL=1` | 22,941 s | 3,31 | 6744 MiB | 1823 MiB | 2608 MiB |
+| `OLLAMA_NUM_PARALLEL=2` | 15,168 s | 5,01 | 6963 MiB | 1627 MiB | 2609 MiB |
+
+Con una ranura, una solicitud empezó mientras la otra esperaba; con dos, ambas se procesaron a la vez. En esta pasada, las dos terminaron unos 7,8 segundos antes con el límite 2 y la tasa agregada subió, aunque cada cliente generó más despacio porque compartían CPU. El RSS máximo aumentó unos 219 MiB y la RAM disponible mínima bajó unos 196 MiB. El swap ya estaba alrededor de 2,6 GiB, así que esta medición no indica que toda esa cantidad la causara la prueba.
+
+Son resultados de una pasada y de esta carga concreta, no una estimación estadística ni una predicción para otras máquinas. Se ejecutó primero el límite 1 y después el 2; además, las cachés del sistema y del runtime pueden afectar los tiempos. La API y el cliente permiten observar respuesta, cola y recursos, pero no atribuirlos a un algoritmo interno concreto. Para comparar de forma rigurosa conviene repetir y alternar el orden de las configuraciones.
+
+#### Ejercicio: elegir el paralelismo
+
+Asocia cada escenario con una estrategia y justifica qué coste de comunicación o memoria aceptarías:
+
+| Escenario | Estrategia que investigarías | Pregunta para comprobar la elección |
+|---|---|---|
+| Un modelo no cabe en una GPU, pero hay varias con interconexión rápida. | Tensorial | ¿La comunicación frecuente entre capas compensa repartir sus operaciones? |
+| Un modelo profundo se coloca por grupos de capas en varios dispositivos. | Pipeline | ¿Las etapas se mantienen ocupadas o una etapa lenta deja las demás esperando? |
+| Hay varias GPU con memoria suficiente y muchas peticiones independientes. | Datos | ¿Cuánta capacidad adicional aporta replicar el modelo en lugar de repartirlo? |
+| Un modelo MoE reparte sus expertos entre dispositivos. | Expertos | ¿Cómo afectan el balanceo de tokens y el tráfico hacia los expertos al resultado? |
+
+La práctica está preparada para repetirse desde [la guía del apartado 1](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md#concurrencia-y-paralelismo-del-servidor). Su salida informa peticiones individuales; el resumen de arriba calcula tiempo de finalización y rendimiento agregado a partir de ambas.
 
 #### ⚠️ Errores frecuentes
 
@@ -980,6 +1027,7 @@ Los servidores modernos reorganizan la inferencia mediante batching continuo, ge
 | Fuente | Concepto respaldado |
 |---|---|
 | [vLLM: características del motor](https://docs.vllm.ai/en/stable/) | PagedAttention, continuous batching, chunked prefill, speculative decoding, prefijo cacheado y paralelismo. |
+| [Ollama 0.40.21: FAQ de concurrencia](https://github.com/ollama/ollama/blob/v0.40.21/docs/faq.mdx#how-does-ollama-handle-concurrent-requests) | Ajuste `OLLAMA_NUM_PARALLEL`, solicitudes en cola y aumento de memoria/contexto al permitir concurrencia en la versión probada. |
 | [vLLM: speculative decoding](https://docs.vllm.ai/en/latest/features/speculative_decoding/) | Propósito, métodos, workloads donde puede ayudar y necesidad de medir aceptación/costo. |
 | [vLLM: paralelismo y escalado](https://docs.vllm.ai/en/latest/serving/parallelism_scaling/) | Estrategias de una o varias GPU/nodos y sus criterios de uso. |
 | [vLLM: serving distribuido de prefill/decode](https://docs.vllm.ai/en/latest/features/disagg_prefill/) | Separación experimental de etapas y transferencia de caché KV. |
