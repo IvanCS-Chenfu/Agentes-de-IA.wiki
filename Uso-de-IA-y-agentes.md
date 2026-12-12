@@ -1078,9 +1078,96 @@ Para cada comparación fijaremos antes una rúbrica. En una tarea de notas ficti
 
 Codex puede recibir archivos abiertos o selecciones añadidas al prompt del IDE. El cliente mínimo local no descubrirá por sí solo esos archivos; la entrada se proporciona explícitamente. Más adelante el arnés local podrá preparar contexto y comparar cómo cambia el resultado, pero no cambia la naturaleza probabilística de la generación.
 
-> TODO — Código principal: crear un registro de pruebas con un prompt vago y una versión que especifique objetivo, evidencia, restricciones y formato. Ejecutarlas en el modelo directo y Codex, y puntuar ambas respuestas con una rúbrica común.
->
-> TODO — Recurso visual principal: mostrar los componentes de una instrucción y distinguir datos de entrada de instrucciones persistentes del proyecto.
+#### Práctica: dos prompts en dos entornos
+
+Usamos las mismas notas ficticias de una reunión y repetimos **cada texto de prompt literalmente** en los dos entornos. Así quedan cuatro ejecuciones: Qwen con el prompt inicial y el mejorado, y GPT-6 Luna con esos mismos dos textos. La rúbrica se fija antes de examinar las salidas. Se usó Qwen3.5 9B `Q4_K_M` con Ollama 0.40.21 en un Ryzen 7 5700U con 13 GiB de RAM; Codex CLI 0.177.3 llamó a `gpt-6-luna` con esfuerzo `none`. Ollama recibió temperatura 0, semilla 42, contexto 4096 y máximo de salida 512; cada celda es una sola ejecución, no un benchmark estadístico.
+
+Los dos textos exactos (incluidas las notas) fueron:
+
+**Prompt P1 — inicial:**
+
+```text
+Resume estas notas de la reunión y dime qué se decidió:
+
+Notas ficticias de la reunión del proyecto Atlas (12 de junio):
+[N1] Participan José, Marta y Pablo.
+[N2] José propone probar el prototipo del sensor en el banco antes del viernes.
+[N3] Marta fija como límite de presupuesto 250 €, pero aclara que la compra no está aprobada y pide dos ofertas antes de decidir.
+[N4] Pablo dice que puede hacer la prueba el jueves a las 16:00. José responde: «Mañana confirmo si esa hora nos sirve».
+[N5] El grupo acuerda preparar una comparativa de dos sensores. Marta se encarga de hacerla antes del miércoles.
+[N6] No consta una decisión final sobre la compra ni una fecha confirmada para la prueba.
+```
+
+**Prompt P2 — mejorado:**
+
+```text
+Analiza las notas de la reunión del proyecto Atlas que aparecen abajo. Usa únicamente esa información. Separa los acuerdos confirmados de las propuestas y los asuntos pendientes; no conviertas una propuesta en acuerdo ni completes datos ausentes.
+
+Devuelve dos secciones:
+1. Acuerdos: una tabla con acción, responsable, plazo y evidencia (ID de nota).
+2. Pendiente de confirmar: decisiones o fechas que las notas dejan abiertas, también con su ID.
+
+Si un campo no está indicado, escribe «no indicado». Sé conciso y no inventes información.
+
+Notas:
+[N1] Participan José, Marta y Pablo.
+[N2] José propone probar el prototipo del sensor en el banco antes del viernes.
+[N3] Marta fija como límite de presupuesto 250 €, pero aclara que la compra no está aprobada y pide dos ofertas antes de decidir.
+[N4] Pablo dice que puede hacer la prueba el jueves a las 16:00. José responde: «Mañana confirmo si esa hora nos sirve».
+[N5] El grupo acuerda preparar una comparativa de dos sensores. Marta se encarga de hacerla antes del miércoles.
+[N6] No consta una decisión final sobre la compra ni una fecha confirmada para la prueba.
+```
+
+P1 y P2 se enviaron completos, sin historial previo. Cada texto se reutilizó sin cambios con ambos modelos; la siguiente tabla compara las cuatro respuestas. El [script](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/1_comparar_prompts.py) conserva esos literales y su construcción.
+
+| Ejecución | Cómo se introdujo | Resultado observado | Rúbrica |
+|---|---|---|---:|
+| Qwen + P1 | Un mensaje `user` en `POST /api/chat`; sin historial, mensaje `system` ni herramientas. | Identifica el acuerdo principal y conserva la compra y la fecha de prueba como pendientes. No cita IDs de notas. | 2 + 2 + 2 + 0 = **6/8** |
+| Qwen + P2 | El mismo endpoint y estructura; cambia únicamente el texto de `content`. | Devuelve la tabla de acuerdos y separa los pendientes; incluye IDs como evidencia. | 2 + 2 + 2 + 2 = **8/8** |
+| GPT-6 Luna + P1 | El texto completo se pasó por `stdin` a `codex exec --model gpt-6-luna -`. | Resume correctamente el acuerdo y los asuntos abiertos, pero no aporta IDs para verificar cada afirmación. | 2 + 2 + 2 + 0 = **6/8** |
+| GPT-6 Luna + P2 | Igual canal y ajustes de Codex; solo cambia el texto enviado por `stdin`. | Organiza acuerdos y pendientes en tablas y añade referencias `[N#]`. | 2 + 2 + 2 + 2 = **8/8** |
+
+**Rúbrica manual común** — cada dimensión vale 0, 1 o 2 puntos, en el orden de la columna anterior: factualidad + acuerdo/cobertura + incertidumbre + trazabilidad. La evaluación se hizo sobre las respuestas guardadas; no la calculó ningún modelo.
+
+| Criterio | Qué se comprueba |
+|---|---|
+| Factualidad | Que no contradiga ni añada hechos ajenos a las notas. |
+| Acuerdo y cobertura | Que identifique la comparativa, a Marta y el plazo del miércoles. |
+| Incertidumbre | Que mantenga la prueba y la compra como propuestas o pendientes, no como decisiones cerradas. |
+| Trazabilidad | Que cite los IDs de las notas suficientes para revisar las afirmaciones clave. |
+
+En esta ejecución, P1 obtuvo los tres primeros criterios completos en ambos entornos, pero cero en trazabilidad. P2 obtuvo la puntuación máxima en los cuatro criterios. La mejora observada fue sobre todo de **auditabilidad y forma**: los modelos ya encontraron el acuerdo principal con P1, así que esta única prueba no demuestra que P2 aumente la exactitud factual en general.
+
+#### Cómo recibió el prompt cada entorno
+
+**Qwen vía Ollama.** El cliente Python envía cada texto como el contenido de un mensaje con rol `user`. Ollama lo procesa con la plantilla de conversación asociada al modelo; el cliente no concatena manualmente etiquetas de roles ni reenvía turnos anteriores.
+
+```json
+{
+  "model": "qwen3.5:9b",
+  "messages": [{"role": "user", "content": "<texto literal de P1 o P2, con las notas>"}],
+  "stream": false,
+  "think": false,
+  "options": {"temperature": 0, "seed": 42, "num_ctx": 4096, "num_predict": 512}
+}
+```
+
+**GPT-6 Luna vía Codex CLI.** El programa abre una ejecución independiente de Codex para cada texto y lo escribe en la entrada estándar. El guion `-` indica a Codex que `stdin` contiene el prompt completo. Se usaron sandbox de solo lectura, sesión efímera y esfuerzo de razonamiento `none`.
+
+```bash
+codex exec --model gpt-6-luna \
+  --sandbox read-only --ephemeral --skip-git-repo-check \
+  --ignore-user-config -c model_reasoning_effort=none -
+```
+
+La llamada de Codex incorpora también el arnés e instrucciones de sistema de Codex; por eso esta comparación **no aísla solo los pesos de GPT-6 Luna frente a Qwen**. Los tiempos se guardan para repetir y revisar la ejecución, pero no se comparan como si ambos caminos midieran el mismo servicio: Qwen corre en CPU local y Codex consulta un servicio gestionado mediante su CLI.
+
+![Diagrama: mismos datos, dos prompts, dos vías de entrada y una rúbrica común.](figuras/uso-de-ia-y-agentes/2_Prompts_Tokens_Y_Ventana_De_Contexto/1_Estructura_Prompt.svg)
+
+- [Código ejecutable y guía de repetición](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/README.md).
+- [Script Python de las cuatro llamadas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/1_comparar_prompts.py).
+- [Respuestas y metadatos de esta ejecución](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/1_resultados_comparacion.json).
+- [SVG editable de la comparación](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/2_Prompts_Tokens_Y_Ventana_De_Contexto/1_Estructura_Prompt.svg).
 
 #### ⚠️ Errores frecuentes
 
@@ -1106,6 +1193,8 @@ Una petición clara permite evaluar mejor, pero no elimina errores. Entradas, re
 | Fuente | Concepto respaldado |
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Define la entrada conversacional como mensajes con roles y contenido. |
+| [Codex CLI: modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode) | Documenta `codex exec`, el prompt completo por `stdin`, el modo efímero y el sandbox de solo lectura. |
+| [GPT-6 Luna](https://developers.openai.com/api/docs/models/gpt-6-luna) | Confirma el identificador de modelo y que `reasoning.effort` admite `none`. |
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Describe cómo adjuntar un archivo abierto, selección o chat al contexto de la petición. |
 | [Hugging Face: chat templates](https://huggingface.co/docs/transformers/chat_templating) | Explica cómo roles y contenido se convierten al formato que espera cada modelo conversacional. |
 
