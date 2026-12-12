@@ -741,6 +741,57 @@ Cuantización reduce bits por peso; *offloading* y *streaming* reducen cuántos 
 
 Usar un modelo local desde una aplicación suele implicar un proceso que recibe peticiones y devuelve resultados. Ese proceso puede ejecutarse solo para el usuario o escuchar como servidor local para que varios clientes lo consulten. Un cliente HTTP, una interfaz gráfica y un arnés pueden hablar con el mismo servidor; cada capa cumple una función distinta. Una API “compatible” con otra facilita reutilizar clientes, pero no garantiza que soporte todos sus campos, modelos o comportamientos.
 
+#### APIs de Ollama: qué ofrece cada interfaz
+
+En una instalación local, la dirección base habitual es `http://localhost:11434`. La API nativa añade rutas bajo `/api`; Ollama también ofrece interfaces compatibles con OpenAI bajo `/v1` y compatibilidad con el formato de mensajes de Anthropic.
+
+| Interfaz documentada | Base local | Acceso cloud directo | Autenticación indicada por Ollama |
+|---|---|---|---|
+| API nativa | `http://localhost:11434/api` | `https://ollama.com/api` | Local: no requiere clave. Cloud directo: API key. |
+| Compatibilidad OpenAI | `http://localhost:11434/v1` | `https://ollama.com/v1` | Local: el SDK puede exigir un valor `api_key`, que Ollama ignora. Cloud directo: API key. |
+| Compatibilidad Anthropic Messages | Base local `http://localhost:11434`; el cliente añade `/v1/messages` | Base `https://ollama.com`; el endpoint es `/v1/messages` | Local: token de marcador ignorado. Cloud directo: API key. |
+
+Estas son las bases que aparecen en la documentación vigente; no implica que todos los modelos o todas las funciones estén disponibles en ambos destinos. Comprueba la versión, la autenticación y las capacidades del modelo que realmente se esté usando.
+
+| Ruta nativa | Método | Para qué sirve | Ejemplo de respuesta o uso |
+|---|---|---|---|
+| `/api/chat` | `POST` | Genera el siguiente turno a partir de una lista `messages` con roles como `user` y `assistant`; es la ruta usada en esta práctica. | `message.content` contiene el texto. El historial previo se envía en cada petición: la ruta no convierte por sí sola el cliente en una conversación persistente. |
+| `/api/generate` | `POST` | Genera a partir de un `prompt` de texto; resulta útil para una petición directa sin gestionar una lista de turnos. | `response` contiene el texto generado. |
+| `/api/embed` | `POST` | Convierte uno o varios textos en vectores para tareas de embeddings y recuperación. | `embeddings` contiene vectores numéricos; no es una respuesta conversacional. |
+| `/api/tags`, `/api/ps`, `/api/version` | `GET` | Consulta modelos disponibles localmente, modelos cargados en ese momento y versión del servidor, respectivamente. | Información de estado; no genera texto. |
+| `/api/show` | `POST` | Consulta información y capacidades declaradas de un modelo instalado. | Metadatos útiles para saber qué formato/capacidades ofrece el modelo. |
+| `/api/pull`, `/api/push`, `/api/create`, `/api/copy`, `/api/delete` | `POST` | Administra modelos: descargarlos, publicarlos, crearlos, copiarlos o eliminarlos. | Son operaciones de gestión del almacén, no endpoints de inferencia. |
+
+Ollama documenta además `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings` y `GET /v1/models` para reutilizar clientes del ecosistema OpenAI. La compatibilidad es un subconjunto: un cliente puede enviar solo campos que Ollama admita, y el modelo debe soportar la capacidad pedida. Para la API compatible con Anthropic, los clientes usan `/v1/messages` con el formato de mensajes correspondiente. En la instalación local probamos `/v1/models` y `/v1/chat/completions`; el catálogo oficial vigente puede incluir rutas o funciones incorporadas después de la versión instalada.
+
+La misma solicitud de chat puede enviarse con `curl`:
+
+```bash
+curl http://localhost:11434/api/chat \\
+  -H 'Content-Type: application/json' \\
+  -d '{
+    "model": "qwen3.5:9b",
+    "messages": [{"role": "user", "content": "Explica qué es una API en una frase."}],
+    "stream": false,
+    "options": {"temperature": 0}
+  }'
+```
+
+En Python, el cliente prepara y envía la petición HTTP, y lee el JSON recibido; Ollama ejecuta la inferencia en el servidor. El ejemplo completo del repositorio usa `urllib` de la biblioteca estándar. También se puede adaptar un cliente del SDK de OpenAI a la ruta compatible; el paquete `openai` es una dependencia adicional y el argumento `api_key` de ese ejemplo local se requiere por el constructor del SDK, pero la documentación de Ollama indica que se ignora en el servidor local.
+
+```python
+from openai import OpenAI
+
+cliente = OpenAI(base_url="http://localhost:11434/v1/", api_key="ollama")
+respuesta = cliente.chat.completions.create(
+    model="qwen3.5:9b",
+    messages=[{"role": "user", "content": "Responde hola."}],
+)
+print(respuesta.choices[0].message.content)
+```
+
+En el uso local habitual no se necesita API key. Ollama enlaza por defecto a `127.0.0.1:11434`; si se cambia la dirección para aceptar conexiones de la red, una API key ficticia no protege el servidor. Hay que limitar quién puede alcanzar el puerto y, cuando se permita acceso remoto, colocar delante un proxy o una capa de autenticación y controles de red adecuados.
+
 En una respuesta normal, el cliente espera al resultado completo. Con **streaming**, el servidor transmite partes de la respuesta a medida que se generan, lo que permite mostrar antes el primer texto aunque no reduzca necesariamente el tiempo total. Para medir el servicio conviene separar **latencia hasta el primer token** (TTFT), intervalo entre tokens o tiempo por token de salida (ITL/TPOT), duración completa y tokens por segundo. El resultado depende del tamaño de la entrada, la longitud de salida, hardware, concurrencia, cachés y configuración; no compares medidas hechas con cargas distintas.
 
 Los servidores pueden agrupar trabajo de varias peticiones mediante *batching* o procesamiento continuo. Esto puede aumentar el rendimiento agregado del hardware y también introducir espera entre solicitudes. Para el objetivo del proyecto basta entender el compromiso entre rapidez percibida de una petición, rendimiento total y uso de recursos; el diseño de despliegues distribuidos queda fuera del alcance.
@@ -749,9 +800,42 @@ Servir por red también crea una frontera de seguridad. Una API enlazada solo a 
 
 En Codex compararemos solo la experiencia observable —cuándo aparece la primera parte de la respuesta, el tiempo total y las métricas que presenta la interfaz—. No inferiremos el protocolo, las colas, el batching ni la infraestructura interna que no estén expuestos.
 
-> TODO — Código principal: crear un cliente para la API local que consuma una respuesta completa y otra transmitida; registrar TTFT, duración y tokens/s solo cuando el runtime los exponga, y manejar un error sin escribir credenciales en logs.
->
-> TODO — Recurso visual principal: representar cliente, API/servidor, runtime y modelo; añadir streaming y la frontera `localhost`/red para mostrar quién envía cada petición.
+#### Práctica: mismo prompt, tres formas de servicio
+
+El [cliente Python de la API de Ollama](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/5_cliente_api_ollama.py) envía el mismo prompt con `/api/chat` en tres condiciones: respuesta completa, streaming y dos clientes simultáneos. Antes de medir, realiza una petición corta de calentamiento para cargar el modelo; el calentamiento queda fuera de las filas comparadas. Fija semilla, temperatura, contexto solicitado y máximo de salida para reducir diferencias entre casos. No descarga modelos ni inicia o detiene el servidor.
+
+![Diagrama del cliente Python, las rutas de la API de Ollama, el servidor con su runtime y modelo, y las dos formas de devolver la respuesta.](figuras/uso-de-ia-y-agentes/1_Elegir_Instalar_Entorno_Local/5_API_Ollama.svg)
+
+El archivo [SVG editable del diagrama](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/1_Elegir_Instalar_Entorno_Local/5_API_Ollama.svg) separa petición y respuesta y sitúa el límite de red.
+
+El cliente registra TTFT solo para streaming. Con respuesta completa, el cliente recibe el cuerpo cuando termina la generación, así que el TTFT no se observa. El tiempo entre fragmentos no es necesariamente ITL por token: un fragmento puede contener varios tokens. La API ofrece `prompt_eval_count`, `eval_count`, `prompt_eval_duration` y `eval_duration`; de estos últimos se calcula la tasa de generación que aparece en la tabla. La duración de pared añade la experiencia completa que observa el cliente.
+
+| Condición | Duración pared | TTFT | Prefill API | Generación API | Tokens/s API | Tokens/s pared |
+|---|---:|---:|---:|---:|---:|---:|
+| Completa (`stream:false`) | 14,989 s | No observable | 2,395 s | 12,535 s | 3,351 | 2,802 |
+| Streaming (`stream:true`) | 13,078 s | 0,488 s | 0,479 s | 12,589 s | 3,336 | 3,211 |
+| Dos clientes, cliente 1 | 26,773 s | 13,419 s | 0,502 s | 13,357 s | 3,144 | 1,569 |
+| Dos clientes, cliente 2 | 12,907 s | 0,464 s | 0,453 s | 12,439 s | 3,377 | 3,254 |
+
+La tabla procede de una ejecución con Ollama **0.40.21**, `qwen3.5:9b` en cuantización `Q4_K_M`, Ryzen 7 5700U, 13 GiB de RAM y ejecución en CPU. Se calentó el modelo antes de medir. Todas las filas usaron la misma frase de prompt, `num_ctx=2048`, máximo de 80 tokens de salida, temperatura 0 y semilla 42; cada petición produjo 42 tokens. Es una sola pasada, sin intervalos de confianza ni repeticiones, por lo que solo describe esta máquina y esta ejecución.
+
+Cada respuesta de streaming llegó en 41 fragmentos; la mediana entre fragmentos fue de 0,298–0,318 s. Esa separación no equivale a ITL por token. La respuesta completa no expone el instante del primer token al cliente. Streaming mostró contenido en aproximadamente medio segundo cuando la petición se atendió de inmediato; en concurrencia, una de las solicitudes esperó unos 13,4 segundos antes de su primer fragmento. Los tiempos ilustran latencia y espera visibles; no permiten afirmar cómo Ollama planificó la cola o si agrupó internamente las peticiones. No se midió memoria ni se extrapoló capacidad para más clientes.
+
+En una comprobación separada, `/api/version`, `/api/tags`, `/api/ps` y `/v1/models` respondieron, igual que las solicitudes POST a `/api/chat` y `/v1/chat/completions`. En la ruta compatible, un primer límite de cinco tokens se consumió en razonamiento y terminó con `finish_reason=length` y contenido vacío; al permitir 80 tokens y enviar `reasoning_effort:"none"`, Qwen devolvió `COMPATIBLE`. Esto muestra que hay que ajustar los campos y límites al modelo. La tabla de rendimiento compara la API nativa `/api/chat` y sí recibió contenido completo en todas las peticiones.
+
+Para repetirla desde la raíz del repositorio clonado, con Ollama activo y `qwen3.5:9b` descargado:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/5_cliente_api_ollama.py
+```
+
+La salida estándar es CSV y se puede guardar para analizarla:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/5_cliente_api_ollama.py > /tmp/ollama_api.csv
+```
+
+El código incluye errores HTTP y de conexión en la salida. No guarda claves ni escribe la respuesta del modelo en el CSV; las respuestas se muestran aparte por `stderr`.
 
 #### ⚠️ Errores frecuentes
 
@@ -779,9 +863,15 @@ Un servidor permite consultar el modelo desde clientes; una API define cómo se 
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [vLLM: servidor compatible con OpenAI](https://docs.vllm.ai/en/stable/serving/online_serving/openai_compatible_server/) | Servidor HTTP, endpoints compatibles y límites de compatibilidad. |
+| [Ollama: introducción a la API](https://docs.ollama.com/api/introduction) | URL base local y cloud, familias de interfaz y llamadas iniciales. |
+| [Ollama: API nativa de chat](https://docs.ollama.com/api/chat) | Mensajes, streaming, opciones y métricas de una respuesta. |
+| [Ollama: API de generación](https://docs.ollama.com/api/generate) | Generación a partir de un prompt y campos de la respuesta. |
+| [Ollama: API de embeddings](https://docs.ollama.com/api/embed) | Representación de texto mediante vectores. |
+| [Ollama: compatibilidad con OpenAI](https://docs.ollama.com/api/openai-compatibility) | Subconjunto de rutas y campos compatibles, streaming y limitaciones. |
+| [Ollama: compatibilidad con Anthropic](https://docs.ollama.com/api/anthropic-compatibility) | Uso de clientes Messages de Anthropic, streaming, herramientas y compatibilidad parcial. |
+| [Ollama: autenticación](https://docs.ollama.com/api/authentication) | Diferencia entre acceso local y solicitudes cloud autenticadas. |
+| [Ollama: FAQ de servidor](https://docs.ollama.com/faq#how-can-i-expose-ollama-on-my-network) | Dirección de escucha por defecto y configuración para acceso desde red. |
 | [vLLM: métricas de benchmark](https://docs.vllm.ai/en/stable/benchmarking/cli/) | Diferencias entre TTFT, ITL, TPOT, latencia y medidas de servicio. |
-| [vLLM: quickstart](https://docs.vllm.ai/en/stable/getting_started/quickstart/) | Arranque del servidor local y uso de su API desde un cliente. |
 
 ### 1.6. Optimización avanzada de inferencia y escalado
 
