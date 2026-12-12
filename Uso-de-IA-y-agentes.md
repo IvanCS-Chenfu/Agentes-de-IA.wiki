@@ -1202,13 +1202,38 @@ Una petición clara permite evaluar mejor, pero no elimina errores. Entradas, re
 
 El modelo no recibe palabras como unidades universales. Un tokenizer convierte una secuencia de texto en identificadores de tokens según el vocabulario y las reglas de un modelo. Un token puede representar una palabra frecuente, parte de una palabra, espacios, signos u otros símbolos. Por eso el número de tokens depende del tokenizer, el texto, el idioma y el formato.
 
-Los tokens importan porque la entrada y la generación consumen espacio de la ventana y afectan a métricas y coste cuando se usa un servicio medido por tokens. No todos los productos exponen un conteo completo o el mismo tokenizer; cualquier comparación debe indicar si el dato es medido, estimado o no disponible. El runtime de Ollama, por ejemplo, informa conteos de evaluación para las peticiones y respuestas en su API de chat.
+Los tokens importan porque la entrada y la generación consumen espacio de la ventana y afectan a métricas y coste cuando se usa un servicio medido por tokens. No todos los productos exponen un conteo completo o el mismo tokenizer; cualquier comparación debe indicar si el dato es medido, estimado o no disponible.
 
-El tokenizer que usemos para inspeccionar el modelo local debe corresponder a ese modelo. Un conteo de otro tokenizer puede servir como aproximación, pero no como medida exacta. En Codex utilizaremos solo las métricas que el producto exponga; no inferiremos tokens internos a partir de caracteres o palabras.
+#### Visualización con el tokenizer del modelo local
 
-> TODO — Código principal: visualizar cómo el tokenizer del modelo elegido segmenta frases en español, nombres de archivo y código, y comparar conteo de entrada con la métrica del runtime cuando esté disponible.
->
-> TODO — Recurso visual principal: ilustrar la segmentación de ejemplos reales con el tokenizer elegido; evitar presentar una división de palabras como si fuera universal.
+El ejercicio usa **Qwen3.5 9B** y su `tokenizer.json` oficial. El programa `2_visualizar_tokens.py` codifica el texto literal sin añadir tokens especiales, muestra cada pieza junto a su ID y verifica el archivo descargado mediante SHA-256. Se prueban frases en español, acentos, signos, código Python y JSON. Las piezas no pretenden ser palabras ni unidades de significado: por ejemplo, «ingeniería» queda partida entre ` ingen` e `iería` en este tokenizer.
+
+![La misma entrada se mide en tres alcances: texto aislado con el tokenizer de Qwen, petición de chat completa procesada por Ollama y turno completo de Codex con su arnés e instrucciones.](figuras/uso-de-ia-y-agentes/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_Tokenizacion_Qwen.svg)
+
+#### Tres métricas que cubren entradas distintas
+
+La tabla reúne resultados de una ejecución local. **No son tres conteos equivalentes**: cada columna incluye una entrada diferente.
+
+| Ejemplo | Texto literal con tokenizer Qwen | Ollama `prompt_eval_count` | Codex `input_tokens` del turno completo | Ollama: tiempo de pared |
+|---|---:|---:|---:|---:|
+| `Hola, mundo.` | 4 | 16 | 13 007 (0 en caché) | 0,443 s |
+| `La ingeniería requiere medidas fiables.` | 8 | 20 | 13 013 (9 472 en caché) | 0,984 s |
+| `¿Me llamo José? ¡Sí!` | 9 | 21 | 13 014 (12 032 en caché) | 1,151 s |
+| Código Python breve | 14 | 26 | 13 017 (9 472 en caché) | 1,572 s |
+| Objeto JSON breve | 14 | 26 | 13 018 (0 en caché) | 1,407 s |
+
+- **Qwen aislado:** el programa pasa exactamente la cadena a `encode(..., add_special_tokens=False)`. Por ejemplo, `Hola, mundo.` da cuatro IDs; la figura muestra las piezas del ejemplo con acentos.
+- **Ollama:** se envía un único mensaje `user` a `/api/chat`, sin historial ni mensaje `system`. La API devuelve `prompt_eval_count` para la petición que procesa, incluidos el formato de chat y los marcadores de la serialización que corresponda. Para `Hola, mundo.` devuelve 16. No se debe restar 4 y tratar el resultado como un recuento universal de la plantilla: es la métrica completa del runtime para esa petición.
+- **Codex:** el texto se entrega por `stdin` a `codex exec --json`, modelo `gpt-6-luna`, en una carpeta temporal con sandbox de solo lectura y sesión efímera. `input_tokens` describe todo el turno Codex, incluido el contexto e instrucciones de su arnés; por eso ronda los 13 000 aunque la muestra tenga solo unas pocas piezas. La columna entre paréntesis muestra `cached_input_tokens`, incluido dentro del uso del turno según la métrica de Codex.
+
+Ollama se calentó antes de medir. La llamada de calentamiento queda fuera de las cinco filas; se mantuvieron `temperature=0`, `seed=42`, `num_ctx=4096` y `num_predict=1`. Los tiempos son de pared, de una sola pasada en este equipo con Qwen3.5 9B `Q4_K_M` sobre CPU; sirven para ilustrar esta ejecución y **no** para concluir que un texto o número de tokens produce siempre esa latencia. Las respuestas mínimas solo permiten completar la llamada y recoger métricas; no se evalúa calidad.
+
+El JSON `2_resultados_tokenizacion.json` conserva cadenas, piezas, IDs, métricas y versiones para repetir o inspeccionar el resultado. Durante la comprobación, los IDs del tokenizer oficial coincidieron con los del tokenizer interno del runner GGUF local para cuatro cadenas. El script educativo no depende de esa interfaz interna: usa el archivo oficial versionado por hash.
+
+- [Guía de instalación y repetición](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/README.md).
+- [Código Python del visualizador y medición](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_visualizar_tokens.py).
+- [Resultados JSON de esta ejecución](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_resultados_tokenizacion.json).
+- [SVG editable de los tres alcances](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_Tokenizacion_Qwen.svg).
 
 #### ⚠️ Errores frecuentes
 
@@ -1217,6 +1242,7 @@ El tokenizer que usemos para inspeccionar el modelo local debe corresponder a es
 | Suponer que un token equivale siempre a una palabra. | Inspeccionar el tokenizer y comparar ejemplos de varios idiomas y formatos. |
 | Comparar conteos obtenidos con tokenizers distintos como si fueran idénticos. | Anotar el tokenizer y el método de cada conteo. |
 | Estimar tokens multiplicando palabras por un factor fijo. | Usar estimaciones solo como aproximación y medir la entrada real. |
+| Tratar `prompt_eval_count` y `input_tokens` de productos distintos como conteos del texto literal. | Describir el alcance de cada métrica: texto aislado, petición serializada o turno completo con su arnés. |
 
 #### 💡 Resumen
 
@@ -1233,9 +1259,10 @@ Tokens son unidades de representación dependientes del tokenizer. El conteo sir
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [OpenAI: Understanding and counting tokens](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens) | El conteo depende del modelo/encoding y una palabra puede dividirse en varios tokens. |
-| [Hugging Face Transformers: Tokenizer](https://huggingface.co/docs/transformers/main_classes/tokenizer) | Parámetros de tokenización, truncamiento y longitud máxima en el uso de tokenizers. |
-| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Conteos de tokens de entrada y salida que puede exponer la API. |
+| [Qwen3.5 9B: `tokenizer.json`](https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/tokenizer.json) | Vocabulario y configuración del tokenizer usado para visualizar piezas e IDs. |
+| [Hugging Face Tokenizers: API de `Tokenizer`](https://huggingface.co/docs/tokenizers/api/tokenizer) | Codificación de texto y opciones de tokens especiales. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes de la petición y métricas `prompt_eval_count`/`eval_count` en la respuesta. |
+| [Codex CLI: modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode) | `codex exec`, entrada por `stdin`, salida JSONL y métricas de uso del turno. |
 
 ### 2.3. Ventana de contexto frente a contexto gestionado
 
