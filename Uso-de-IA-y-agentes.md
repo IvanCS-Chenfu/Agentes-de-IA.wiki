@@ -755,20 +755,57 @@ Estas son las bases que aparecen en la documentación vigente; no implica que to
 
 | Ruta nativa | Método | Para qué sirve | Ejemplo de respuesta o uso |
 |---|---|---|---|
-| `/api/chat` | `POST` | Genera el siguiente turno a partir de una lista `messages` con roles como `user` y `assistant`; es la ruta usada en esta práctica. | `message.content` contiene el texto. El historial previo se envía en cada petición: la ruta no convierte por sí sola el cliente en una conversación persistente. |
-| `/api/generate` | `POST` | Genera a partir de un `prompt` de texto; resulta útil para una petición directa sin gestionar una lista de turnos. | `response` contiene el texto generado. |
-| `/api/embed` | `POST` | Convierte uno o varios textos en vectores para tareas de embeddings y recuperación. | `embeddings` contiene vectores numéricos; no es una respuesta conversacional. |
-| `/api/tags`, `/api/ps`, `/api/version` | `GET` | Consulta modelos disponibles localmente, modelos cargados en ese momento y versión del servidor, respectivamente. | Información de estado; no genera texto. |
-| `/api/show` | `POST` | Consulta información y capacidades declaradas de un modelo instalado. | Metadatos útiles para saber qué formato/capacidades ofrece el modelo. |
-| `/api/pull`, `/api/push`, `/api/create`, `/api/copy`, `/api/delete` | `POST` | Administra modelos: descargarlos, publicarlos, crearlos, copiarlos o eliminarlos. | Son operaciones de gestión del almacén, no endpoints de inferencia. |
+| `/api/chat` | `POST` | Genera turnos a partir de `messages`; permite streaming, llamadas a herramientas, imágenes en modelos de visión y respuesta estructurada con `format`. | Devuelve texto en `message.content` y, si el modelo pide una herramienta, una llamada estructurada. El historial se envía en cada petición: el servidor no conserva por sí solo la conversación del cliente. |
+| `/api/generate` | `POST` | Genera a partir de un `prompt`; admite plantilla/system, imágenes, sufijo para *fill-in-the-middle*, opciones de generación, modo JSON/esquema y streaming. | `response` contiene el texto; el evento final añade conteos y duraciones. |
+| `/api/embed` | `POST` | Convierte uno o varios textos en vectores para búsqueda semántica, agrupación o recuperación documental. | `embeddings` contiene vectores numéricos, no texto conversacional. La dimensión y la calidad dependen del modelo. |
+| `/api/tags`, `/api/ps`, `/api/version` | `GET` | Enumera modelos locales, modelos cargados en memoria y versión del servidor. | Consultas de inventario y estado; no generan contenido. |
+| `/api/show` | `POST` | Inspecciona la ficha/configuración y capacidades de un modelo instalado. | Ayuda a descubrir formatos, plantilla y funciones que declara esa etiqueta. |
+| `/api/pull`, `/api/push`, `/api/create`, `/api/copy` | `POST` | Descarga/publica modelos, crea una variante desde un Modelfile o importa pesos GGUF/Safetensors, y copia una etiqueta. | Operaciones de ciclo de vida del almacén; algunas requieren iniciar sesión, cargar blobs o acceder al registro. No son inferencia. |
+| `/api/delete` | `DELETE` | Elimina una etiqueta/modelo del almacén local. | Acción destructiva; comprueba el identificador antes de invocarla. |
+| `/api/blobs/:digest` | `HEAD` / `POST` | Comprueba si existe o carga un blob identificado por su SHA-256, como paso de importación de pesos para `/api/create`. | Ruta de bajo nivel para importar archivos; normalmente no se necesita en un cliente de chat. |
 
-Ollama documenta además `POST /v1/chat/completions`, `/v1/completions`, `/v1/embeddings` y `GET /v1/models` para reutilizar clientes del ecosistema OpenAI. La compatibilidad es un subconjunto: un cliente puede enviar solo campos que Ollama admita, y el modelo debe soportar la capacidad pedida. Para la API compatible con Anthropic, los clientes usan `/v1/messages` con el formato de mensajes correspondiente. En la instalación local probamos `/v1/models` y `/v1/chat/completions`; el catálogo oficial vigente puede incluir rutas o funciones incorporadas después de la versión instalada.
+La API nativa también ofrece rutas de bajo nivel para crear blobs de modelos. El [índice oficial de endpoints](https://github.com/ollama/ollama/blob/main/docs/api.md#endpoints) sirve como referencia del catálogo completo y sus cambios; las rutas administrativas requieren más cuidado que una llamada de generación.
+
+#### Funciones que pueden llevar las peticiones de inferencia
+
+Además de texto normal, la API puede transportar capacidades distintas según ruta, versión y modelo:
+
+| Función | Cómo se pide y para qué se usa | Límite que conviene recordar |
+|---|---|---|
+| Instrucciones y parámetros | Mensajes `system`/`user`/`assistant`, temperatura, top-p, límite de salida, secuencias de parada y opciones del runtime. | Los nombres admitidos y sus efectos dependen del modelo, de Ollama y del endpoint. |
+| Streaming | `stream:true` entrega fragmentos durante la generación; `stream:false` devuelve el objeto completo al final. | El formato del flujo cambia por interfaz: JSON por líneas en la API nativa, eventos de streaming en varias rutas compatibles. |
+| Llamada a herramientas | El cliente define funciones/esquemas; el modelo puede devolver argumentos para una herramienta. El arnés ejecuta la función y devuelve el resultado al modelo. | El servidor Ollama no ejecuta automáticamente cualquier herramienta del equipo; el modelo debe soportar tool calling y el cliente conserva el control. |
+| Salidas estructuradas | `format:"json"` o un esquema JSON restringe la forma de la respuesta, útil para extracción y validación de datos. | Se debe validar el JSON recibido. La documentación actual indica que la salida estructurada no está disponible en Ollama Cloud. |
+| Visión | Se adjuntan imágenes a los mensajes o al prompt para describirlas, clasificarlas o responder preguntas visuales. | Se requiere un modelo multimodal compatible; la API REST nativa espera imágenes codificadas en base64. |
+| Razonamiento/logprobs | Algunos modelos aceptan controles de *thinking* y pueden devolver razonamiento separado; otros endpoints exponen probabilidades de tokens. | Son capacidades específicas del modelo y pueden consumir tokens de salida; no todos los SDKs/API compatibles exponen los mismos campos. |
+| Embeddings | Se envían textos al endpoint de embeddings para convertirlos en vectores y luego compararlos en una base vectorial. | Se necesita un modelo de embeddings; el endpoint no responde preguntas ni crea por sí solo un sistema RAG. |
+
+#### Interfaces compatibles y modalidades
+
+La compatibilidad con OpenAI facilita reutilizar algunos SDKs y clientes, pero Ollama implementa un subconjunto y añade diferencias propias. Las rutas que documenta hoy incluyen:
+
+| Ruta compatible | Usos que cubre la documentación de Ollama | Límites o requisitos |
+|---|---|---|
+| `POST /v1/chat/completions` | Chat, streaming, herramientas, visión, JSON, resultados reproducibles y controles de razonamiento/logprobs según modelo. | No todos los campos de OpenAI están disponibles; la lista de campos soportados está en la referencia oficial. |
+| `POST /v1/completions` | Continuar/completar un prompt de texto, en modo completo o streaming, con algunos parámetros de generación. | `prompt` acepta una cadena; es una interfaz de completions, no el historial estructurado de chat. |
+| `POST /v1/embeddings` | Obtener vectores desde un texto o un conjunto de textos. | Necesita modelo de embeddings; no ejecuta recuperación documental. |
+| `GET /v1/models` y `GET /v1/models/{model}` | Enumerar modelos/etiquetas visibles para el cliente compatible. | La lista y metadatos reflejan el servidor al que se llamó. |
+| `POST /v1/responses` | En la documentación actual: entrada/instrucciones, streaming, herramientas y resúmenes de razonamiento. | No ofrece continuidad stateful con `previous_response_id` o `conversation`; comprobar que la versión instalada incorpore esta ruta. |
+| `POST /v1/audio/speech` | Texto a voz con un modelo de voz y formato de audio seleccionado. | Requiere modelo de voz compatible; la documentación indica incorporación desde Ollama 0.40.8. |
+| `POST /v1/audio/transcriptions` | Transcribir un archivo de audio; idioma, texto/subtítulos y streaming parcial según modelo. | Depende de modelos de transcripción compatibles y de la versión instalada. |
+| `POST /v1/audio/translations` | Traducir voz de un archivo a texto en otro idioma. | La documentación indica incorporación desde Ollama 0.40.12; idioma y formato dependen del modelo/campos admitidos. |
+
+La interfaz compatible con Anthropic usa `POST /v1/messages` y permite mensajes multiturno, streaming, imágenes, herramientas y razonamiento en modelos compatibles. También es parcial: la documentación actual señala límites, entre ellos controles `tool_choice`, batches, caché de prompts y PDF; las imágenes se pasan en base64 y no mediante URL. No debe inferirse que una función anunciada para la API de Anthropic esté implementada sin cambios en Ollama.
+
+La documentación oficial también publica [SDK para Python](https://github.com/ollama/ollama-python) y [SDK para JavaScript](https://github.com/ollama/ollama-js) para la API nativa. El ejercicio de este apartado usa HTTP con `urllib` para que se vean directamente la URL, el JSON enviado y la respuesta; el ejemplo con el SDK OpenAI muestra la alternativa compatible.
+
+En la instalación examinada (`0.40.21`) probamos `/api/version`, `/api/tags`, `/api/ps`, `/api/chat`, `/v1/models` y `/v1/chat/completions`. No probamos en este apartado embeddings, herramientas, imágenes ni audio: aparecen aquí como capacidades documentadas, no como resultados de esta máquina. En particular, el catálogo actual puede incluir endpoints que una versión anterior no tiene; comprueba el número de versión y las capacidades del modelo antes de depender de ellos.
 
 La misma solicitud de chat puede enviarse con `curl`:
 
 ```bash
-curl http://localhost:11434/api/chat \\
-  -H 'Content-Type: application/json' \\
+curl http://localhost:11434/api/chat \
+  -H 'Content-Type: application/json' \
   -d '{
     "model": "qwen3.5:9b",
     "messages": [{"role": "user", "content": "Explica qué es una API en una frase."}],
@@ -864,9 +901,13 @@ Un servidor permite consultar el modelo desde clientes; una API define cómo se 
 | Fuente | Concepto respaldado |
 |---|---|
 | [Ollama: introducción a la API](https://docs.ollama.com/api/introduction) | URL base local y cloud, familias de interfaz y llamadas iniciales. |
+| [Ollama: índice de endpoints nativos](https://github.com/ollama/ollama/blob/main/docs/api.md#endpoints) | Rutas de generación, modelos, blobs, embeddings y operaciones del servidor local. |
 | [Ollama: API nativa de chat](https://docs.ollama.com/api/chat) | Mensajes, streaming, opciones y métricas de una respuesta. |
 | [Ollama: API de generación](https://docs.ollama.com/api/generate) | Generación a partir de un prompt y campos de la respuesta. |
 | [Ollama: API de embeddings](https://docs.ollama.com/api/embed) | Representación de texto mediante vectores. |
+| [Ollama: tool calling](https://docs.ollama.com/capabilities/tool-calling) | Esquemas de herramientas, respuesta del modelo, ejecución por el cliente y envío del resultado. |
+| [Ollama: visión](https://docs.ollama.com/capabilities/vision) | Envío de imágenes a modelos multimodales y requisitos de codificación de la API REST. |
+| [Ollama: salidas estructuradas](https://docs.ollama.com/capabilities/structured-outputs) | Modo JSON, esquemas, validación y diferencia documentada con Ollama Cloud. |
 | [Ollama: compatibilidad con OpenAI](https://docs.ollama.com/api/openai-compatibility) | Subconjunto de rutas y campos compatibles, streaming y limitaciones. |
 | [Ollama: compatibilidad con Anthropic](https://docs.ollama.com/api/anthropic-compatibility) | Uso de clientes Messages de Anthropic, streaming, herramientas y compatibilidad parcial. |
 | [Ollama: autenticación](https://docs.ollama.com/api/authentication) | Diferencia entre acceso local y solicitudes cloud autenticadas. |
