@@ -662,17 +662,25 @@ Hay que interpretar el titular con cuidado. La campaña publicada se ejecutó en
 
 El proyecto informa de secuencias de tokens idénticas para los doce presupuestos probados con el mismo binario y prompt. Ese resultado pertenece a esa implementación, checkpoint, tarea y método de decodificación; no significa que cualquier modo de *streaming*, cuantización, runtime o muestreo produzca siempre la misma salida.
 
-#### 🧪 Ejemplo integrado: observar dos tamaños de contexto
+#### 🧪 Ejemplo integrado: separar carga y ejecución con tres contextos
 
-El programa [`4_medicion_memoria.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py) envía la misma petición a Qwen3.5 9B solicitando contextos de 2048 y 4096 tokens. Antes de cada consulta descarga el modelo de la memoria de Ollama; así, ambas mediciones incluyen la carga del modelo. Compara los tiempos y contadores devueltos por Ollama, junto con muestras de memoria disponible y swap del sistema. No mide la RAM exclusiva del proceso del modelo, y cada configuración se ejecuta una sola vez; sirve para observar qué datos recoger y sus límites, no para afirmar un benchmark. El orden fijo, la caché del sistema y la carga de fondo todavía pueden afectar a la segunda medición.
+El programa [`4_medicion_memoria.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py) compara Qwen3.5 9B con contextos de 2048, 4096 y 8192 tokens. Para cada valor descarga el modelo, lo carga con una petición vacía y registra esa fase. Después envía el mismo prompt de prueba, ya con el modelo residente, y mide por separado la generación. El prompt produjo 1721 tokens y la respuesta 26, por lo que cabe incluso en la ventana de 2048.
 
-En una ejecución de referencia con Ollama sobre CPU y 13,5 GiB de RAM, ambas solicitudes cargaron el modelo (12,91 y 13,15 s). El tiempo total fue de 42,24 y 42,19 s. La caída muestreada de memoria disponible fue de 6801 MiB con 2048 y 6998 MiB con 4096; el swap máximo observado fue de 3074 y 3085 MiB, respectivamente. Son medidas globales de una sola ejecución: sugieren más presión de memoria en esa solicitud con contexto mayor, pero no permiten atribuir toda la diferencia al contexto ni generalizarla a otros equipos.
+En una ejecución de referencia con Ollama sobre CPU y 13,5 GiB de RAM, la carga tardó entre 13,16 y 13,44 s. Durante la generación, el RSS máximo agregado del servidor y sus procesos `llama-server` aumentó al crecer la ventana:
+
+| Contexto | RSS tras cargar el modelo | RSS máximo durante la generación | Mínimo de RAM disponible | Tiempo total de solicitud |
+|---:|---:|---:|---:|---:|
+| 2048 | 6579 MiB | 6777 MiB | 1878 MiB | 81,94 s |
+| 4096 | 6643 MiB | 6841 MiB | 1776 MiB | 83,44 s |
+| 8192 | 6771 MiB | 7066 MiB | 1593 MiB | 83,17 s |
+
+En esta ejecución, el RSS máximo con contexto 8192 fue unos 289 MiB mayor que con 2048; el tiempo total se mantuvo parecido. El CSV también muestra memoria global y swap, pero esas medidas incluyen otros procesos. Cada valor se probó una vez y en orden fijo: el resultado permite ver una diferencia en este equipo, no estimar un efecto general ni un benchmark reproducible.
 
 ```bash
 python3 uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/4_medicion_memoria.py
 ```
 
-La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md) explica los requisitos, el CSV y cómo interpretar las medidas globales. La prueba necesita Linux, Ollama activo y el modelo descargado; no descarga pesos ni prueba *offloading/streaming*.
+La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/1_Elegir_Instalar_Entorno_Local/README.md) explica los requisitos y las columnas `load_*` y `execution_*`. La prueba necesita Linux, Ollama activo y el modelo descargado; no descarga pesos ni prueba *offloading/streaming*.
 
 #### ⚠️ Errores frecuentes
 
