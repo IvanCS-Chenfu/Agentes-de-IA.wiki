@@ -1208,25 +1208,27 @@ Los tokens importan porque la entrada y la generación consumen espacio de la ve
 
 El ejercicio usa **Qwen3.5 9B** y su `tokenizer.json` oficial. El programa `2_visualizar_tokens.py` codifica el texto literal sin añadir tokens especiales, muestra cada pieza junto a su ID y verifica el archivo descargado mediante SHA-256. Se prueban frases en español, acentos, signos, código Python y JSON. Las piezas no pretenden ser palabras ni unidades de significado: por ejemplo, «ingeniería» queda partida entre ` ingen` e `iería` en este tokenizer.
 
-![La misma entrada se mide en tres alcances: texto aislado con el tokenizer de Qwen, petición de chat completa procesada por Ollama y turno completo de Codex con su arnés e instrucciones.](figuras/uso-de-ia-y-agentes/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_Tokenizacion_Qwen.svg)
+![La misma entrada se mide con el tokenizer aislado de Qwen, en una petición de chat a Ollama y con el contador de entrada directo de GPT-6 Luna, sin ejecutar Codex.](figuras/uso-de-ia-y-agentes/2_Prompts_Tokens_Y_Ventana_De_Contexto/2_Tokenizacion_Qwen.svg)
 
-#### Tres métricas que cubren entradas distintas
+#### Comparación de conteos de entrada
 
-La tabla reúne resultados de una ejecución local. **No son tres conteos equivalentes**: cada columna incluye una entrada diferente.
+La tabla reúne cinco cadenas enviadas literalmente al tokenizer oficial de Qwen y, para las dos APIs, a peticiones que contienen únicamente esa entrada. Las APIs también cuentan marcadores de formato de sus mensajes; el tokenizer aislado de Qwen no los añade. Por eso se comparan dos conteos de petición directa entre sí y se conserva el conteo literal como referencia.
 
-| Ejemplo | Texto literal con tokenizer Qwen | Ollama `prompt_eval_count` | Codex `input_tokens` del turno completo | Ollama: tiempo de pared |
+| Ejemplo | Texto literal con tokenizer Qwen | Ollama `prompt_eval_count` | GPT-6 Luna API `input_tokens` | Ollama: tiempo de pared |
 |---|---:|---:|---:|---:|
-| `Hola, mundo.` | 4 | 16 | 13 007 (0 en caché) | 0,443 s |
-| `La ingeniería requiere medidas fiables.` | 8 | 20 | 13 013 (9 472 en caché) | 0,984 s |
-| `¿Me llamo José? ¡Sí!` | 9 | 21 | 13 014 (12 032 en caché) | 1,151 s |
-| Código Python breve | 14 | 26 | 13 017 (9 472 en caché) | 1,572 s |
-| Objeto JSON breve | 14 | 26 | 13 018 (0 en caché) | 1,407 s |
+| `Hola, mundo.` | 4 | 16 | 10 | 1,248 s |
+| `La ingeniería requiere medidas fiables.` | 8 | 20 | 12 | 1,690 s |
+| `¿Me llamo José? ¡Sí!` | 9 | 21 | 15 | 2,102 s |
+| Código Python breve | 14 | 26 | 20 | 2,003 s |
+| Objeto JSON breve | 14 | 26 | 19 | 1,873 s |
 
 - **Qwen aislado:** el programa pasa exactamente la cadena a `encode(..., add_special_tokens=False)`. Por ejemplo, `Hola, mundo.` da cuatro IDs; la figura muestra las piezas del ejemplo con acentos.
 - **Ollama:** se envía un único mensaje `user` a `/api/chat`, sin historial ni mensaje `system`. La API devuelve `prompt_eval_count` para la petición que procesa, incluidos el formato de chat y los marcadores de la serialización que corresponda. Para `Hola, mundo.` devuelve 16. No se debe restar 4 y tratar el resultado como un recuento universal de la plantilla: es la métrica completa del runtime para esa petición.
-- **Codex:** el texto se entrega por `stdin` a `codex exec --json`, modelo `gpt-6-luna`, en una carpeta temporal con sandbox de solo lectura y sesión efímera. `input_tokens` describe todo el turno Codex, incluido el contexto e instrucciones de su arnés; por eso ronda los 13 000 aunque la muestra tenga solo unas pocas piezas. La columna entre paréntesis muestra `cached_input_tokens`, incluido dentro del uso del turno según la métrica de Codex.
+- **GPT-6 Luna directo:** se envía solo la cadena al endpoint `POST /v1/responses/input_tokens`, sin Codex, instrucciones, herramientas ni historial. Para `Hola, mundo.` devuelve 10. El contador de OpenAI incluye tokens de formato de la petición, así que se compara con el conteo de la petición Ollama con la misma cadena, no con los cuatro tokens del texto aislado.
 
-Ollama se calentó antes de medir. La llamada de calentamiento queda fuera de las cinco filas; se mantuvieron `temperature=0`, `seed=42`, `num_ctx=4096` y `num_predict=1`. Los tiempos son de pared, de una sola pasada en este equipo con Qwen3.5 9B `Q4_K_M` sobre CPU; sirven para ilustrar esta ejecución y **no** para concluir que un texto o número de tokens produce siempre esa latencia. Las respuestas mínimas solo permiten completar la llamada y recoger métricas; no se evalúa calidad.
+El endpoint de conteo de OpenAI no genera una respuesta; su documentación indica que es gratuito y no consume cuota normal de inferencia. Las cinco consultas registradas se hicieron el 13 de diciembre de 2026. Si Codex se ejecuta por separado, su métrica sigue incluyendo el contexto del arnés: en la prueba anterior los turnos rondaron los 13 000 tokens, por lo que ese dato queda como referencia y se excluye de la comparación principal.
+
+Ollama se calentó antes de medir. La llamada de calentamiento queda fuera de las cinco filas; se mantuvieron `temperature=0`, `seed=42`, `num_ctx=4096` y `num_predict=1`. Los tiempos son de pared, de una sola pasada en este equipo con Qwen3.5 9B `Q4_K_M` sobre CPU; sirven para ilustrar esta ejecución y **no** para concluir que un texto o número de tokens produce siempre esa latencia. La API de GPT-6 Luna solo contó entradas: no se generaron respuestas ni se comparó calidad.
 
 El JSON `2_resultados_tokenizacion.json` conserva cadenas, piezas, IDs, métricas y versiones para repetir o inspeccionar el resultado. Durante la comprobación, los IDs del tokenizer oficial coincidieron con los del tokenizer interno del runner GGUF local para cuatro cadenas. El script educativo no depende de esa interfaz interna: usa el archivo oficial versionado por hash.
 
@@ -1262,7 +1264,8 @@ Tokens son unidades de representación dependientes del tokenizer. El conteo sir
 | [Qwen3.5 9B: `tokenizer.json`](https://huggingface.co/Qwen/Qwen3.5-9B/blob/main/tokenizer.json) | Vocabulario y configuración del tokenizer usado para visualizar piezas e IDs. |
 | [Hugging Face Tokenizers: API de `Tokenizer`](https://huggingface.co/docs/tokenizers/api/tokenizer) | Codificación de texto y opciones de tokens especiales. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes de la petición y métricas `prompt_eval_count`/`eval_count` en la respuesta. |
-| [Codex CLI: modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode) | `codex exec`, entrada por `stdin`, salida JSONL y métricas de uso del turno. |
+| [OpenAI Help: comprensión y conteo de tokens](https://help.openai.com/en/articles/4936856-understanding-and-counting-tokens) | El endpoint gratuito `POST /v1/responses/input_tokens` cuenta la entrada de la Responses API sin generar una respuesta; el conteo incluye la estructura del mensaje. |
+| [Codex CLI: modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode) | El evento JSONL `turn.completed` expone el uso total del turno; se conserva como dato auxiliar, no como conteo de la muestra. |
 
 ### 2.3. Ventana de contexto frente a contexto gestionado
 
