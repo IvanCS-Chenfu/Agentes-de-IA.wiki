@@ -1269,17 +1269,41 @@ Tokens son unidades de representación dependientes del tokenizer. El conteo sir
 
 ### 2.3. Ventana de contexto frente a contexto gestionado
 
-La **ventana de contexto** limita cuántos tokens puede procesar el modelo en una solicitud, de acuerdo con su arquitectura y configuración efectiva. Dentro de ese presupuesto compiten mensajes anteriores, instrucciones, evidencia incorporada, resultados de herramientas y espacio para la respuesta. El valor teórico del modelo no garantiza que una configuración use todo ese límite: runtime, memoria, servicio o producto pueden fijar un máximo menor.
+La **ventana de contexto** limita cuántos tokens procesa el modelo en una llamada. Dentro de ese presupuesto caben la entrada, los mensajes previos que se vuelven a enviar, las instrucciones, la evidencia y el espacio previsto para generar la respuesta. La ventana pertenece al modelo y a su configuración de ejecución.
 
-El modelo no recuerda automáticamente todo lo ocurrido en otras solicitudes. Una aplicación conversacional puede volver a enviar mensajes anteriores; un arnés puede resumirlos, seleccionar fragmentos de archivos o recuperar información relevante. Esas son políticas del sistema que preparan entradas, no una eliminación de la ventana del modelo. Si se reduce el historial, se pierde contexto salvo que el sistema conserve y vuelva a insertar la información necesaria.
+El **contexto gestionado** es información que prepara una aplicación o arnés para el modelo: puede mantener y volver a enviar historial, resumirlo, seleccionar texto de un archivo o recuperar fragmentos. Que un archivo exista en el disco no significa que el modelo lo haya leído. Algún componente debe leerlo y añadir el contenido o un resultado relevante a la entrada. La aplicación puede decidir qué conservar y qué descartar, pero cada llamada sigue sujeta a la ventana finita.
 
-La prueba inicial local será una consulta individual sin historial administrado ni recuperación: el usuario incluye en el mensaje todo lo que el modelo puede leer. En Codex probaremos un archivo abierto o una selección explícitamente añadida al prompt. Más adelante, al construir contexto local, repetiremos la consulta y observaremos qué archivos o resúmenes incorporó el arnés.
+El apartado 1.4 ya mostró que cambiar el contexto solicitado a Ollama afecta a la conversación local. Aquí aislamos otra pregunta: **¿está la evidencia disponible en la entrada, y quién la introduce?**
 
-> TODO — Código principal: crear una prueba gradual con entradas que crecen en longitud y registrar límites o truncamientos del modelo/runtime local. Añadir una segunda fase que seleccione evidencia de un archivo y comparar el cliente directo, el arnés local y Codex.
->
-> TODO — Recurso visual principal: representar ventana del modelo, presupuesto ocupado por mensajes, archivo seleccionado y resumen/historial que prepara el arnés; separar límite del modelo de política de contexto.
->
-> TODO — Vídeo principal: el usuario graba una pregunta sobre un archivo no incluido en el cliente mínimo, la misma tarea con contexto añadido en Codex y la repetición tras construir selección de archivos local.
+#### Prueba con un documento sintético
+
+El código genera un marcador aleatorio y lo inserta en una plantilla de informe ficticio de 4 780 caracteres. La pregunta es idéntica en las tres condiciones y cada llamada es independiente, sin historial.
+
+1. **Qwen directo, pregunta sola:** el cliente envía un único mensaje `user`. El documento no se carga ni se añade. El criterio es que el modelo no devuelva el marcador y se abstenga.
+2. **Qwen directo, pregunta más documento:** el mismo cliente añade el informe completo al mensaje. El criterio es recuperar exactamente el marcador.
+3. **Codex CLI con el archivo en el workspace temporal:** el prompt contiene la pregunta y el nombre del archivo, no el documento. Se solicita una lectura de solo lectura y se registra el comando en los eventos JSONL. La herramienta observada ejecutó `rg -n -C 2 'Código de verificación' documento_sintetico.md`; su salida proporcionó la evidencia para responder.
+
+![Tres rutas del mismo marcador: Qwen no lo ve si se envía solo la pregunta, Qwen lo recupera al incluir el documento en el mensaje y Codex lo recupera después de leer el archivo del workspace con una herramienta.](figuras/uso-de-ia-y-agentes/2_Prompts_Tokens_Y_Ventana_De_Contexto/3_Rutas_Al_Contexto.svg)
+
+#### Resultados de la ejecución
+
+| Condición | Qué recibió o leyó el sistema | Métrica de entrada observada | Resultado |
+|---|---|---:|---|
+| Qwen sin documento | Solo la pregunta, un mensaje `user`, sin historial ni `system`. | `prompt_eval_count=60`; 4,014 s | Respondió `NO DISPONIBLE`; no devolvió el marcador. |
+| Qwen con documento | La misma pregunta seguida del informe completo en el mensaje `user`. | `prompt_eval_count=1167`; 55,101 s | Recuperó correctamente `27C9288F`. |
+| Codex con archivo | La pregunta y el nombre de archivo; Codex ejecutó un `rg` de solo lectura y recibió la línea coincidente. | `input_tokens_turn_total=26259`; 6,071 s | Recuperó correctamente `27C9288F`; se observó el comando de lectura en JSONL. |
+
+En Qwen se solicitó `num_ctx=4096`, `temperature=0`, `seed=42`, `num_predict=64` y `think=false`; la versión local fue Ollama 0.40.21 con Qwen3.5 9B `Q4_K_M` sobre CPU. La petición con informe ocupó 1167 tokens según `prompt_eval_count`, así que en esta prueba no se alcanzó el límite solicitado. La prueba trata de disponibilidad y selección de evidencia, no vuelve a medir saturación de contexto.
+
+Codex informó tokens de entrada de todo el turno, con su arnés e instrucciones; ese total no se compara directamente con `prompt_eval_count` de Ollama. Las latencias tampoco forman un benchmark: la ruta Qwen fue local y la ruta Codex usa el servicio gestionado, y se realizó una sola ejecución de cada condición. El marcador cambia en cada repetición; la ejecución guardada y el hash de su documento sintético están en el JSON.
+
+El ejercicio usa Codex CLI en un workspace temporal para hacer observable la lectura de archivo; no afirma que el contenido estuviera adjunto manualmente en la extensión de VS Code. La documentación de la extensión permite añadir archivos abiertos y selecciones al prompt. En el apartado 3, cuando exista un arnés local con herramienta de lectura, repetiremos la misma tarea y podremos inspeccionar qué fragmento seleccionó.
+
+- [Guía de ejecución, parámetros y límites](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/README.md).
+- [Código Python de la comparación](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/3_comparar_contexto.py).
+- [Plantilla del documento sintético](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/3_documento_sintetico.md).
+- [Resultados JSON de esta ejecución](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/3_resultados_contexto.json).
+- [SVG editable de las tres rutas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Figuras/2_Prompts_Tokens_Y_Ventana_De_Contexto/3_Rutas_Al_Contexto.svg).
 
 #### ⚠️ Errores frecuentes
 
@@ -1289,6 +1313,7 @@ La prueba inicial local será una consulta individual sin historial administrado
 | Llamar memoria al historial que la aplicación vuelve a enviar. | Mostrar qué mensajes se envían en cada petición y dónde se conservan. |
 | Suponer que un archivo abierto siempre se adjunta completo al prompt. | Comprobar qué archivo, selección o referencia se incorporó realmente. |
 | Creer que aumentar el límite asegura usar todo el documento correctamente. | Medir recuperación de evidencia en varias posiciones y revisar la respuesta. |
+| Suponer que un modelo puede leer cualquier archivo del ordenador. | Verificar que un cliente o herramienta haya leído el archivo y devuelto evidencia a la llamada. |
 
 #### 💡 Resumen
 
@@ -1298,6 +1323,7 @@ El modelo tiene un límite propio; el arnés decide qué información entra en e
 
 | Contenido | Relación |
 |---|---|
+| [Memoria de inferencia y ventanas de contexto](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Aporta las mediciones previas de contextos 2048/8192 y conversación creciente. |
 | [Acceso al espacio de trabajo](Codex-y-agente-local#32-acceso-al-espacio-de-trabajo-y-modificación-de-archivos) | Muestra el paso de incluir datos a dar acceso controlado mediante una herramienta. |
 | [Tokens](#22-tokens-y-tokenización) | Permiten medir longitud de entrada y generación según tokenizer. |
 
@@ -1306,7 +1332,8 @@ El modelo tiene un límite propio; el arnés decide qué información entra en e
 | Fuente | Concepto respaldado |
 |---|---|
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | El historial conversacional se representa mediante una lista de mensajes en la petición. |
-| [Codex IDE extension](https://developers.openai.com/codex/ide) | Open files y selecciones pueden añadirse al contexto de una interacción del IDE. |
+| [Codex CLI: modo no interactivo](https://learn.chatgpt.com/docs/non-interactive-mode) | `codex exec`, sandbox, entrada por `stdin` y eventos JSONL con el uso del turno. |
+| [Codex IDE extension](https://developers.openai.com/codex/ide) | Los archivos abiertos y selecciones pueden añadirse al prompt desde la extensión del IDE. |
 | [Hugging Face: Tokenizer](https://huggingface.co/docs/transformers/main_classes/tokenizer) | La tokenización y truncación operan con límites de longitud especificados. |
 
 ### 2.4. Compactación, caché de prompts y caché KV
