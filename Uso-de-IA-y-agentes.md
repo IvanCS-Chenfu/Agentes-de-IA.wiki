@@ -1293,9 +1293,19 @@ El código genera un marcador aleatorio y lo inserta en una plantilla de informe
 | Qwen con documento | La misma pregunta seguida del informe completo en el mensaje `user`. | `prompt_eval_count=1167`; 55,101 s | Recuperó correctamente `27C9288F`. |
 | Codex con archivo | La pregunta y el nombre de archivo; Codex ejecutó un `rg` de solo lectura y recibió la línea coincidente. | `input_tokens_turn_total=26259`; 6,071 s | Recuperó correctamente `27C9288F`; se observó el comando de lectura en JSONL. |
 
+#### Cómo leer estos resultados
+
+El marcador aleatorio funciona como un dato que el modelo no puede conocer si no se le proporciona. En la primera condición no estaba en la petición, así que Qwen hizo lo correcto al responder `NO DISPONIBLE`. En la segunda, el cliente añadió el informe y Qwen encontró el valor. En la tercera, Codex usó una herramienta para buscarlo en el archivo; los eventos permiten comprobar esa lectura.
+
+Los **60 y 1167 tokens** son el tamaño de la petición que Ollama procesó en cada caso, según `prompt_eval_count`; incluyen el mensaje y el formato de la conversación, no solo el texto visible. El aumento indica que se envió más información. El contexto estaba configurado en **4096 tokens** y la petición mayor ocupó 1167: **no se llenó ni se agotó la ventana**.
+
+Los **26 259 tokens de Codex** cuentan la entrada del turno completo, incluidas las instrucciones y el arnés de Codex. No son el tamaño del informe ni una medida directamente comparable con los conteos de Ollama.
+
+Los **55,1 segundos** del segundo caso local tampoco indican saturación. De ese tiempo, aproximadamente **50,9 segundos** se emplearon en procesar la entrada larga y **4,1 segundos** en generar la respuesta. Sin el informe, Qwen tardó unos **4,0 segundos** en total. Son mediciones de una sola ejecución en CPU, útiles para entender esta prueba pero no para establecer un rendimiento general. Los **6,1 segundos de Codex** corresponden a un servicio remoto y no permiten decidir cuál sistema es más rápido.
+
 En Qwen se solicitó `num_ctx=4096`, `temperature=0`, `seed=42`, `num_predict=64` y `think=false`; la versión local fue Ollama 0.40.21 con Qwen3.5 9B `Q4_K_M` sobre CPU. La petición con informe ocupó 1167 tokens según `prompt_eval_count`, así que en esta prueba no se alcanzó el límite solicitado. La prueba trata de disponibilidad y selección de evidencia, no vuelve a medir saturación de contexto.
 
-Codex informó tokens de entrada de todo el turno, con su arnés e instrucciones; ese total no se compara directamente con `prompt_eval_count` de Ollama. Las latencias tampoco forman un benchmark: la ruta Qwen fue local y la ruta Codex usa el servicio gestionado, y se realizó una sola ejecución de cada condición. El marcador cambia en cada repetición; la ejecución guardada y el hash de su documento sintético están en el JSON.
+El marcador cambia en cada repetición; la ejecución guardada y el hash de su documento sintético están en el JSON.
 
 El ejercicio usa Codex CLI en un workspace temporal para hacer observable la lectura de archivo; no afirma que el contenido estuviera adjunto manualmente en la extensión de VS Code. La documentación de la extensión permite añadir archivos abiertos y selecciones al prompt. En el apartado 3, cuando exista un arnés local con herramienta de lectura, repetiremos la misma tarea y podremos inspeccionar qué fragmento seleccionó.
 
