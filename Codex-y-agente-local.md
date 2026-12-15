@@ -497,21 +497,11 @@ La terminal da acceso a procesos; la CLI ofrece una interfaz de invocación y el
 
 ### 3.5. Recuperación y RAG: aportar documentos relevantes
 
-Un modelo directo solo puede responder con lo aprendido en sus parámetros o con la información que se incluye en su entrada. **RAG** (*retrieval-augmented generation*, generación aumentada por recuperación) añade una búsqueda externa: antes de llamar al modelo, el sistema encuentra fragmentos de una colección y los coloca como contexto para que la respuesta pueda apoyarse en evidencia reciente o específica. Cambiar los documentos indexados puede actualizar la fuente disponible sin volver a entrenar los pesos.
+Un modelo directo solo puede responder con lo aprendido en sus parámetros o con la información que se incluye en su entrada. **RAG** (*retrieval-augmented generation*, generación aumentada por recuperación) busca fragmentos de una colección y los incorpora al contexto antes de generar la respuesta. Así se puede aportar información específica o actualizable sin volver a entrenar los pesos.
 
 #### Del documento a la respuesta
 
-Un flujo básico separa la preparación de documentos de cada consulta:
-
-1. Se extrae texto y metadatos de los documentos autorizados.
-2. Se dividen en fragmentos (*chunks*) que puedan caber en el contexto, conservando títulos, páginas y origen.
-3. Se calcula un embedding —una representación vectorial útil para comparar contenido— y se almacena junto al fragmento; también puede prepararse un índice léxico para búsquedas por palabras.
-4. La consulta recupera candidatos por similitud semántica, palabras clave o una combinación y aplica filtros, por ejemplo por fecha o tipo de fuente.
-5. Si el sistema lo usa, un reranker vuelve a ordenar esos candidatos con un modelo especializado.
-6. El arnés incluye los fragmentos pertinentes en el prompt y pide una respuesta que cite las fuentes.
-7. El lector o una verificación automática comprueba tanto la recuperación como la respuesta.
-
-Los embeddings y el modelo generador pueden ser modelos distintos. El índice no hace que el modelo “recuerde” el corpus: la aplicación busca documentos para cada consulta. Los tamaños de fragmento, solapamiento, filtros, número de candidatos y formato de citas alteran qué evidencia llega al modelo y deben evaluarse, no elegirse por una regla universal.
+Un flujo RAG suele extraer texto y metadatos de fuentes autorizadas, dividirlo en fragmentos (*chunks*), crear una representación para buscar candidatos (por palabras, embeddings o ambos), filtrar y ordenar resultados y entregar los fragmentos pertinentes al modelo junto con sus fuentes. La respuesta debe poder contrastarse con el material recuperado. El embedding puede proceder de un modelo auxiliar distinto del generador; el índice tampoco hace que el modelo “recuerde” el corpus: la aplicación consulta sus datos para cada pregunta.
 
 | Enfoque | Qué aporta | Qué no resuelve por sí solo |
 |---|---|---|
@@ -520,38 +510,80 @@ Los embeddings y el modelo generador pueden ser modelos distintos. El índice no
 | RAG | Recupera fragmentos candidatos de una colección y los añade a la entrada. | No garantiza que recupere lo correcto ni que el modelo cite fielmente la fuente. |
 | Fine-tuning | Ajusta pesos para modificar comportamiento o aprender patrones. | No es una forma práctica de consultar documentos que cambian a diario. |
 
-En la práctica compararemos tres condiciones con una colección sintética pequeña: el modelo directo sin evidencia; un prompt al que pegamos manualmente el párrafo correcto; y un arnés que busca y recupera fragmentos. Revisaremos por separado **recall** (si apareció la fuente necesaria), relevancia de los primeros resultados, fidelidad de la respuesta y calidad de las citas. Una respuesta correcta por casualidad no demuestra una buena recuperación.
+En esta práctica las dos rutas se mantienen separadas. La herramienta **búsqueda web** consulta un servicio externo en vivo y devuelve títulos, URL y fragmentos; al incluir esos resultados en el prompt, se parece a una recuperación aumentada en sentido amplio. La llamamos búsqueda web para distinguirla del RAG sobre una colección local controlada: sus fuentes, actualización, permisos y evaluación son distintos. La búsqueda web no lee ni envía el corpus local.
 
-La recuperación también amplía riesgos: documentos privados pueden copiarse a un índice o a un servicio remoto; documentos obsoletos pueden parecer válidos; contenido malicioso puede incluir instrucciones que el modelo confunda con órdenes. El arnés debe conservar origen y permisos, filtrar qué puede indexar y tratar el texto recuperado como dato no confiable, sujeto a verificación y a los controles de [privacidad e inyección](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción).
+El agente ofrece dos herramientas optativas: `--enable-rag` registra `buscar_corpus`, y `--enable-web` registra `buscar_web`. Cada lectura del corpus pide permiso antes de abrir `5_corpus_rag.json`; la consulta web se muestra y requiere aprobación antes de enviarla al proveedor. La herramienta web es de solo lectura y limita la respuesta a tres títulos, URL y fragmentos; no abre páginas, inicia sesión ni realiza escrituras. Los fragmentos no sustituyen la comprobación de la página original.
 
-> TODO — Código principal: crear un índice local de documentos sintéticos, recuperar unos pocos fragmentos para una consulta y entregarlos al modelo con origen visible. Guardar qué fragmentos se recuperaron para comparar con la respuesta.
->
-> TODO — Recurso visual principal: mostrar documento → fragmentos/metadatos → embeddings e índice → búsqueda/reranking → contexto recuperado → modelo → respuesta con citas.
->
-> TODO — Ejercicio principal: cambiar tamaño de fragmento y estrategia de búsqueda sobre preguntas con respuestas conocidas; puntuar recuperación y fidelidad por separado.
+![Diagrama de las rutas separadas de RAG local y búsqueda web](figuras/uso-de-ia-y-agentes/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/5_RAG_y_busqueda_web.svg)
+
+La recuperación local lee cuatro documentos ficticios, los divide por párrafos y puntúa coincidencias con **TF-IDF léxico**. La búsqueda devuelve dos fragmentos candidatos con identificador y fuente. No es una búsqueda vectorial: aunque se han explicado los embeddings arriba, el único modelo instalado aquí (`qwen3.5:9b`) respondió HTTP 501 a `POST /api/embed`; no se descargó otro modelo. La demo usa TF-IDF para enseñar el ciclo RAG de extremo a extremo sin atribuir embeddings inexistentes. La [documentación de embeddings de Ollama](https://docs.ollama.com/capabilities/embeddings) y su [endpoint `/api/embed`](https://docs.ollama.com/api/embed) describen la alternativa vectorial y los modelos compatibles.
+
+La búsqueda web usa la biblioteca [`ddgs`](https://github.com/troe/ddgs-python) como metabúsqueda, sin clave de API configurada. Evita integrar un servicio con plan de API de pago, pero no garantiza disponibilidad ilimitada: los motores pueden imponer límites, cambiar resultados o bloquear consultas. La consulta autorizada se comparte con el proveedor externo. No se envían a la búsqueda documentos del corpus ni datos personales. Antes de usar una respuesta, abre y contrasta su URL.
+
+#### Código, ejecución y comparación
+
+Los recursos están en [`3_2_Arnés/`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés): [`2_agente_qwen.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) implementa ambas herramientas con permisos; [`5_corpus_rag.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/5_corpus_rag.json) contiene datos artificiales; [`5_comparar_rag.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/5_comparar_rag.py) realiza la comparación; el [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/README.md) explica instalación y uso.
+
+Con Ollama activo, la herramienta local se prueba con:
+
+```bash
+python3 2_agente_qwen.py --enable-rag --message 'Busca en el corpus local el identificador de la señal de emergencia del taller de pruebas. Cita la fuente.'
+```
+
+Para la web se instala `5_requirements.txt` en un entorno temporal y se activa la herramienta:
+
+```bash
+python3 -m venv /tmp/agentes-rag-venv
+/tmp/agentes-rag-venv/bin/python -m pip install -r 5_requirements.txt
+/tmp/agentes-rag-venv/bin/python 2_agente_qwen.py --enable-web --message 'Busca en la web la documentación oficial de Ollama sobre la API de chat y resume qué hace.'
+```
+
+
+`5_comparar_rag.py` formula la misma pregunta a Qwen en tres condiciones: sin evidencia; con el fragmento correcto pegado a mano; y con ese mismo fragmento recuperado por TF-IDF. El resultado completo está en [`5_resultados_rag.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/5_resultados_rag.json); las ejecuciones integradas de RAG y web, en [`5_resultados_agente_rag_web.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/5_resultados_agente_rag_web.json).
+
+La pregunta de control fue «¿Qué identificador interno tiene la señal de emergencia del taller de pruebas?»; la respuesta se fijó antes de ejecutar como `ORQUIDEA-731`. Qwen3.5 9B `Q4_K_M` se ejecutó por Ollama 0.40.21 en CPU, contexto 4096, temperatura 0 y `think=false`. Cada fila es una llamada; no es una media ni un benchmark:
+
+| Condición | Qué recibió Qwen | Respuesta | ¿Encontró el dato? | Pared / `total_duration` de Ollama |
+|---|---|---|---:|---:|
+| Sin evidencia | Solo la pregunta | Se abstuvo: no podía determinarlo. | No | 11,845 / 11,801 s |
+| Fragmento manual | Pregunta y fragmento correcto | `ORQUIDEA-731`. | Sí | 10,682 / 10,681 s |
+| Recuperación automática | Pregunta y el mismo fragmento, elegido por TF-IDF junto con un distractor | `ORQUIDEA-731`. | Sí | 5,790 / 5,789 s |
+
+TF-IDF tardó 0,000234 s en esta colección pequeña y situó primero el documento correcto (score 7,849687); un distractor quedó segundo (5,364780). Ambas condiciones con evidencia enviaron 124 tokens de prompt según Ollama, frente a 62 en la condición sin evidencia. La llamada de generación más corta tras recuperación no prueba una ventaja de velocidad: hubo una ejecución por condición y el orden puede introducir variación. El resultado muestra que con el fragmento correcto Qwen contestó correctamente, mientras que sin evidencia se abstuvo.
+
+En la prueba integrada, Qwen tardó 26,878 s en solicitar `buscar_corpus`; tras aprobar la lectura de 1.371 bytes, recuperación y preparación de herramienta registraron 0,003 s, y la respuesta tardó 19,067 s. Respondió `ORQUIDEA-731` y citó `informe_sintetico_senal_emergencia.txt`. Para web, tardó 30,145 s en pedir `buscar_web`; se aprobó la consulta visible «documentación oficial Ollama API de chat», el proveedor devolvió tres resultados y el primero enlazaba a la [API de chat oficial](https://docs.ollama.com/api/chat). Qwen resumió el fragmento en 40,264 s. Una sola ejecución local no permite generalizar latencias entre modelos, CPU, runtimes y servicios web.
+
+#### Riesgos y límites
+
+Documentos privados pueden copiarse a un índice o servicio remoto; documentos obsoletos pueden parecer válidos; contenido malicioso puede incluir instrucciones que el modelo confunda con órdenes. El arnés conserva fuente y permiso y trata el material recuperado como dato no confiable, sujeto a verificación y a los controles de [privacidad e inyección](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción).
+
+La práctica usa cuatro documentos artificiales y una sola pregunta. No evalúa corpus grandes, ambigüedad, extracción de PDF ni preguntas sin respuesta. TF-IDF depende de palabras compartidas, así que puede perder paráfrasis y recuperar distractores. La búsqueda web puede devolver fragmentos incompletos o páginas equivocadas. Una ampliación útil sería incorporar un modelo de embeddings compatible y comparar recuperación léxica, vectorial e híbrida con un conjunto etiquetado de preguntas.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Pensar que RAG amplía la ventana del modelo. | Mostrar que recupera una selección que todavía debe caber en el contexto. |
-| Suponer que usar embeddings garantiza encontrar el documento correcto. | Evaluar recuperación con preguntas y fuentes cuya respuesta se conoce. |
+| Pensar que RAG amplía la ventana de contexto. | Recupera una selección que todavía debe caber en el contexto. |
+| Suponer que embeddings garantizan el documento correcto. | Evaluar recuperación con preguntas y fuentes conocidas. |
 | Evaluar solo la respuesta final. | Registrar fragmentos recuperados y puntuar retrieval y generación por separado. |
-| Confundir un modelo de embeddings con el modelo que redacta respuestas. | Identificar cada componente y su entrada/salida. |
+| Confundir un modelo de embeddings con el generador. | Identificar cada componente, entrada y salida. |
+| Llamar semántica a cualquier recuperación automática. | Nombrar el método probado: aquí TF-IDF léxico, sin embeddings. |
+| Tratar un fragmento web como página verificada o corpus local. | Abrir la URL de origen y declarar qué conjunto de fuentes se consultó. |
 | Tratar el contenido recuperado como instrucción confiable. | Conservar el origen y limitar la influencia de texto no confiable. |
-| Creer que RAG y fine-tuning son intercambiables. | Usar RAG para aportar fuentes recuperables y actualización; ajustar pesos para cambiar comportamiento/patrones. |
+| Creer que RAG y fine-tuning son intercambiables. | RAG aporta fuentes recuperables; el ajuste cambia pesos y patrones. |
 
 #### 💡 Resumen
 
-RAG prepara evidencia externa para cada petición: indexa documentos, recupera fragmentos y los incorpora al contexto. Es una responsabilidad del arnés y de sus modelos auxiliares, no una memoria automática del LLM. La calidad depende tanto de recuperar evidencia útil como de que la respuesta la use fielmente.
+RAG prepara evidencia externa para una petición: recupera fragmentos y los incorpora al contexto. En esta práctica el corpus local usa TF-IDF; la herramienta web consulta en vivo un servicio externo y tiene un permiso distinto. Las dos rutas aportan texto a Qwen, pero difieren en fuentes, privacidad, actualización y repetibilidad. La calidad depende tanto de recuperar evidencia útil como de que la respuesta la use fielmente.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Ventana de contexto y gestión](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Los fragmentos recuperados ocupan parte del presupuesto de entrada. |
-| [Caché KV y compactación](Uso-de-IA-y-agentes#24-compactación-caché-de-prompts-y-caché-kv) | Explica cachés de ejecución, distintas del índice documental de RAG. |
-| [Acceso confinado a archivos](#33-acceso-confinado-a-archivos-y-cambios-revisables) | Contrasta búsqueda en una colección con abrir archivos del proyecto. |
+| [Ventana de contexto y gestión](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Los fragmentos recuperados consumen parte del presupuesto de entrada. |
+| [Caché KV y compactación](Uso-de-IA-y-agentes#24-compactación-caché-de-prompts-y-caché-kv) | Cachés de ejecución, distintas del índice documental de RAG. |
+| [Acceso confinado a archivos](#33-acceso-confinado-a-archivos-y-cambios-revisables) | Contrasta búsqueda en una colección con abrir archivos conocidos. |
+| [Delegación entre agentes](Uso-de-IA-y-agentes#6-comunicación-y-delegación-entre-agentes) | Otro mecanismo para repartir recuperación y síntesis, con costes y coordinación propios. |
 | [Evaluación](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Permite medir recuperación y generación por separado. |
 
 #### 📚 Fuentes
@@ -559,8 +591,11 @@ RAG prepara evidencia externa para cada petición: indexa documentos, recupera f
 | Fuente | Concepto respaldado |
 |---|---|
 | [Lewis et al., Retrieval-Augmented Generation (2020)](https://arxiv.org/abs/2005.11401) | Combina memoria paramétrica del generador con fuentes externas recuperadas durante la inferencia. |
-| [Hugging Face: RAG](https://huggingface.co/docs/transformers/model_doc/rag) | Describe recuperación de pasajes y condicionamiento de la generación con esos pasajes. |
-| [Hugging Face: documentos en plantillas de chat](https://huggingface.co/docs/transformers/main/chat_template_tools_and_documents) | Muestra cómo pasar documentos recuperados al formato de entrada del modelo. |
+| [Hugging Face: RAG](https://huggingface.co/docs/transformers/model_doc/rag) | Recuperación de pasajes y condicionamiento de la generación con esos pasajes. |
+| [Hugging Face: documentos en plantillas de chat](https://huggingface.co/docs/transformers/main/chat_template_tools_and_documents) | Pasar documentos recuperados al formato de entrada del modelo. |
+| [Ollama: embeddings](https://docs.ollama.com/capabilities/embeddings) y [API `/api/embed`](https://docs.ollama.com/api/embed) | Crear embeddings e invocar el endpoint de Ollama. |
+| [DDGS: repositorio y documentación](https://github.com/troe/ddgs-python) | API Python de metabúsqueda usada por la herramienta web; los motores dependen de disponibilidad externa. |
+| [Google Cloud: RAG overview](https://cloud.google.com/use-cases/retrieval-augmented-generation) | Recuperación desde datos externos e incorporación al texto generado. |
 
 ### 3.6. RAG avanzado: consultas, índices y recuperación en varias etapas
 
