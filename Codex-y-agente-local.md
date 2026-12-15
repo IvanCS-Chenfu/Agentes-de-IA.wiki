@@ -874,44 +874,89 @@ Tampoco son lo mismo que una **skill**: las instrucciones de proyecto aportan co
 
 ### 4.2. Skills: procedimientos reutilizables
 
-Una skill es un paquete de instrucciones y recursos para un procedimiento que puede repetirse. La especificación Agent Skills define una carpeta con un `SKILL.md` obligatorio y recursos opcionales como scripts, referencias o assets. Los metadatos describen el nombre y cuándo usarla. Algunos agentes cargan primero una descripción y solo leen el resto si la tarea resulta pertinente; ese patrón se llama **progressive disclosure** o descubrimiento/carga progresiva. Reduce el contexto que se necesita incorporar en cada turno, pero depende de que el arnés implemente el descubrimiento y puede fallar si la descripción no permite encontrar la skill correcta.
+Una **skill** empaqueta un procedimiento reutilizable para que un agente sepa cómo abordar una clase concreta de tareas. En el formato abierto Agent Skills, cada skill es una carpeta con un `SKILL.md` obligatorio: metadatos YAML para identificarla y describir cuándo usarla, seguidos de instrucciones en Markdown. Puede incluir además `scripts/`, `references/` o `assets/` cuando el flujo realmente los necesite.
 
-Una skill no es lo mismo que una herramienta. Puede explicar qué pasos seguir y cómo usar una herramienta disponible, pero no crea el código ejecutable que abre un archivo ni autoriza su uso. Puede incluir scripts auxiliares, pero estos siguen necesitando un entorno que los ejecute. También puede contener instrucciones maliciosas o scripts dañinos; una skill descargada se inspecciona antes de habilitarla.
+La skill cumple un papel distinto al archivo general de instrucciones del proyecto. `AGENTS.md` o `CLAUDE.md` suelen comunicar contexto y convenciones que conviene tener presentes en muchas tareas del repositorio. Una skill concreta un procedimiento que resulta pertinente para ciertas tareas. El arnés descubre las skills y decide cómo anunciar su disponibilidad; el modelo o la persona puede seleccionar una; el arnés carga sus instrucciones. Esa carga progresiva evita incorporar todos los procedimientos completos a cada petición, aunque el mecanismo exacto varía entre productos.
 
-En el agente local construiremos una forma explícita de descubrir una skill de ejemplo, cargar sus instrucciones y asociarlas con una tarea. En Codex comprobaremos qué soporte ofrece la versión disponible y cómo se carga una skill. Cuando no exista equivalencia exacta, anotaremos esa diferencia y probaremos el procedimiento observable en ambos sistemas.
+#### Qué aportan Codex y Claude Code
 
-> TODO — Código principal: crear una skill pequeña y segura para revisar notas de muestra, con metadatos y procedimiento; añadir al arnés la carga pertinente y comparar la tarea con/sin skill en local y con la función correspondiente de Codex.
->
-> TODO — Recurso visual principal: mostrar la carga progresiva de metadatos, instrucciones y recursos opcionales, y separar skill de herramienta y permiso.
->
-> TODO — Vídeo principal: guion para que el usuario muestre dónde reside una skill, cuándo se detecta y qué parte del procedimiento llega al modelo en los dos entornos.
+Ambos productos aceptan skills basadas en el formato Agent Skills, pero no conviene asumir que sus mecanismos internos son idénticos:
+
+| Entorno | Ruta habitual de proyecto | Descubrimiento y activación documentados |
+|---|---|---|
+| **Codex** | `.agents/skills/<nombre>/SKILL.md` | Codex explora skills locales del repositorio y las presenta al modelo. En Codex CLI 0.176.0 y posteriores, por defecto la lista inicial contiene nombres y ubicaciones, pero omite las descripciones; el cuerpo de `SKILL.md` se lee al seleccionar la skill. Se puede invocar explícitamente con `$nombre` o desde el selector `/skills`; también existe selección implícita. La configuración puede hacer que se incluyan de nuevo las descripciones. |
+| **Claude Code** | `.claude/skills/<nombre>/SKILL.md` | Claude puede invocar una skill cuando la tarea encaja o la persona puede invocarla con `/nombre`. El cuerpo se carga cuando se usa. Claude Code añade extensiones propias al estándar, por ejemplo controles de invocación o inyección dinámica de contexto; no deben suponerse portables a Codex. |
+
+También hay ubicaciones personales —`~/.agents/skills/` para Codex y `~/.claude/skills/` para Claude Code— además de opciones de administración, subdirectorios o plugins según el producto. Las rutas y reglas pueden cambiar entre versiones; consulta la documentación oficial vinculada abajo antes de instalar una skill en otro entorno.
+
+En Codex, la carga progresiva no significa necesariamente que el modelo reciba todas las descripciones al comienzo: la versión del CLI y su configuración importan. La regla general útil es separar el **catálogo para descubrir** del **cuerpo que contiene el procedimiento**, y comprobar con la documentación de cada host qué datos llegan en cada fase.
+
+#### Skill de demostración: `ficha-reunion`
+
+El recurso [`2-ficha-reunion/SKILL.md`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/2-ficha-reunion/SKILL.md) contiene una skill breve que transforma notas de reunión en una ficha con decisiones, tareas, responsables, plazos y preguntas abiertas. El archivo [`2_nota_reunion_sintetica.md`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/2_nota_reunion_sintetica.md) proporciona una entrada ficticia para que el procedimiento pueda comprobarse.
+
+La skill exige citar evidencia literal y escribir **No indicado** cuando falte un responsable o un plazo. Por ejemplo, la nota asigna a Marco revisar el formato, pero no fija un plazo para esa tarea; la respuesta esperada debe conservar ese dato ausente como «No indicado», no inventar una fecha. Estos son los hechos que permiten revisar la salida:
+
+| Elemento de la nota | Resultado que debe conservar la ficha |
+|---|---|
+| Guía nueva para reuniones | Una decisión acordada: probarla con notas sintéticas; incluye una cita literal. |
+| Preparar el caso de prueba | Tarea de Lucía, con el plazo «antes del viernes» sin convertirlo a fecha de calendario. |
+| Revisar el formato | Tarea de Marco; el plazo se marca «No indicado». |
+| Aprobación de privacidad de la muestra | Pregunta abierta; quién la aprueba se marca «No indicado». |
+
+El ejemplo no requiere archivos privados, herramientas ni scripts auxiliares.
+
+Su estructura es:
+
+```text
+2-ficha-reunion/
+└── SKILL.md
+```
+
+El nombre `2-ficha-reunion` mantiene la convención numerada de recursos de este repositorio y coincide con el campo `name` del frontmatter. Para reutilizarla en Codex o Claude Code, copia la carpeta completa a la ruta de proyecto de ese host (`.agents/skills/` o `.claude/skills/`). En el 4.2 documentamos y dejamos preparado el paquete; la prueba de activación y seguimiento por cada modelo se realizará en el **4.5**, después de implementar en el arnés de Qwen el descubrimiento y carga de skills en el 4.4.
+
+#### Diferencias entre instrucciones, skills, herramientas y permisos
+
+| Elemento | Propósito | Cuándo se incorpora o actúa | Quién realiza el trabajo | Límite principal |
+|---|---|---|---|---|
+| Archivo de instrucciones de proyecto | Comunicar contexto y reglas generales del repositorio. | El host lo descubre e incorpora según su convención; normalmente afecta a una gama amplia de tareas. | El modelo interpreta su contenido. | Instruir no equivale a hacer cumplir una política de seguridad. |
+| Skill | Enseñar un procedimiento especializado y reutilizable. | El host descubre la skill y carga el cuerpo cuando se selecciona o invoca. | El modelo sigue los pasos; el host puede facilitar archivos o capacidades. | La descripción no garantiza selección ni obediencia; la skill no concede acceso por sí misma. |
+| Herramienta | Ofrecer una operación ejecutable, como leer un archivo o consultar una API. | Cuando el modelo o el flujo coordinador solicita la operación. | El arnés o servicio ejecuta la función y devuelve el resultado. | El alcance efectivo depende de la implementación y sus controles. |
+| Permiso | Autorizar o bloquear una operación concreta. | Antes o durante la operación, según el sistema. | El host, el arnés o la persona aplica la decisión. | Una frase dentro de una skill no sustituye un control técnico. |
+
+Una skill puede enseñar cuándo y en qué orden usar herramientas disponibles, pero describir una operación no la ejecuta. Incluso si una carpeta contiene un script, hace falta un host capaz y autorizado para ejecutarlo. Revisa la procedencia y el contenido de una skill antes de instalarla, en especial sus scripts, instrucciones de red y referencias externas.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Creer que una skill añade acceso a archivos o shell. | Revisar qué herramientas y permisos tiene el arnés aparte de la skill. |
-| Cargar todas las instrucciones de todas las skills en cada turno. | Probar descubrimiento y carga solo cuando sean pertinentes, si el agente lo soporta. |
-| Instalar una skill descargada sin revisar scripts ni enlaces. | Inspeccionar procedencia, contenido, permisos y dependencias antes de usarla. |
-| Confundir los metadatos de una skill con una garantía de que se activó. | Registrar en la ejecución si fue detectada y qué contenido se cargó. |
+| Suponer que Codex y Claude cargan exactamente los mismos metadatos al inicio. | Consultar la versión y configuración del host; en Codex CLI actual la lista inicial omite descripciones por defecto. |
+| Creer que guardar `SKILL.md` en cualquier carpeta hace que un producto lo encuentre. | Usar la ruta reconocida por ese host y confirmar su documentación de descubrimiento. |
+| Tratar una skill como herramienta o permiso. | Identificar por separado las instrucciones, la operación ejecutable y el control que la autoriza. |
+| Dar por hecho que la skill se activó porque la respuesta parece seguir su procedimiento. | Registrar disponibilidad e invocación observables y, en una evaluación, comparar con una condición sin skill. |
+| Completar los huecos de una nota a partir de suposiciones. | Separar evidencia explícita de información ausente y marcar esta última como «No indicado». |
+| Instalar una skill sin revisar sus recursos. | Inspeccionar instrucciones, procedencia, scripts y dependencias antes de habilitarla. |
 
 #### 💡 Resumen
 
-Las skills empaquetan procedimientos y recursos; progressive disclosure describe cargar solo lo que hace falta; las herramientas ejecutan acciones. El descubrimiento y la carga dependen del arnés y deben hacerse visibles en la prueba.
+Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Claude Code admiten el formato abierto `SKILL.md`, pero sus rutas, metadatos visibles y opciones de activación tienen detalles propios. La skill enseña un flujo; las herramientas ejecutan acciones y los permisos las controlan. El ejemplo `ficha-reunion` queda preparado para probarlo junto con el arnés Qwen en el 4.5.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Compara reglas generales de proyecto con procedimientos especializados. |
-| [MCP](#52-mcp-clientes-servidores-y-capacidades) | Conecta capacidades externas que una skill puede enseñar a combinar. |
+| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Distingue las instrucciones generales disponibles para el proyecto de un procedimiento activado según la tarea. |
+| [Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-disenadas-para-una-tarea) | Una skill puede explicar cómo combinar herramientas, pero no reemplaza su implementación. |
+| [MCP](#52-mcp-clientes-servidores-y-capacidades) | Un servidor MCP puede aportar las capacidades externas que un procedimiento enseña a utilizar. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Agent Skills: especificación](https://agentskills.io/specification) | Estructura de carpetas, campos de `SKILL.md` y carga progresiva de skills. |
-| [OpenAI: Skills](https://developers.openai.com/plugins/concepts/skills) | Skills como carpetas de instrucciones y recursos para flujos repetibles en ChatGPT y Codex. |
+| [Agent Skills: especificación](https://agentskills.io/specification) | Estructura de carpeta, campos obligatorios de `SKILL.md`, recursos opcionales y patrón de carga progresiva del estándar abierto. |
+| [OpenAI: Build skills](https://developers.openai.com/codex/skills) | Estructura y ubicación de skills en Codex, selección explícita/implícita y cambio de la lista inicial de Codex CLI desde la versión 0.176.0. |
+| [OpenAI: Skills](https://developers.openai.com/plugins/concepts/skills) | Relación entre instrucciones de workflow y herramientas MCP, y activación de skills en Codex/ChatGPT. |
+| [Claude Code: Skills](https://code.claude.com/docs/en/skills) | Ubicaciones de proyecto/personales, carga del cuerpo al usar la skill, invocación y extensiones propias de Claude Code. |
 
 ### 💡 Ideas clave del apartado
 
