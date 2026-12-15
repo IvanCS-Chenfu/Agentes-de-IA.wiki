@@ -553,6 +553,37 @@ TF-IDF tardó 0,000311 s en esta colección pequeña y situó primero el documen
 
 En la prueba integrada, Qwen tardó 26,878 s en solicitar `buscar_corpus`; tras aprobar la lectura de 1.371 bytes, recuperación y preparación de herramienta registraron 0,003 s, y la respuesta tardó 19,067 s. Respondió `ORQUIDEA-731` y citó `informe_sintetico_senal_emergencia.txt`. Para web, tardó 30,145 s en pedir `buscar_web`; se aprobó la consulta visible «documentación oficial Ollama API de chat», el proveedor devolvió tres resultados y el primero enlazaba a la [API de chat oficial](https://docs.ollama.com/api/chat). Qwen resumió el fragmento en 40,264 s. Una sola ejecución local no permite generalizar latencias entre modelos, CPU, runtimes y servicios web.
 
+#### Comparación de las dos tareas con Qwen y Codex
+
+Se pidió a ambos sistemas la misma tarea de búsqueda web y la misma tarea sobre el corpus. Así se pueden contrastar sus resultados, pero **no se aíslan los modelos**: Qwen corrió localmente con el arnés Python y Codex usó Codex CLI, sus herramientas integradas y un modelo remoto.
+
+**Tarea web — buscar la documentación oficial de Ollama sobre la API de chat**
+
+Prompt exacto enviado a Qwen y Codex:
+
+> Busca en la web la documentación oficial de Ollama sobre la API de chat y resume qué hace.
+
+- **Qwen:** se pasó como `--message` con `--enable-web` a `2_agente_qwen.py`; el cliente lo envió a `POST /api/chat`. Qwen pidió `buscar_web`. El arnés mostró y pidió aprobar su consulta `documentación oficial Ollama API de chat`, que se envió a DDGS 9.16.1. Recibió tres resultados; el primero era la [documentación oficial](https://docs.ollama.com/api/chat). La respuesta resumió que la API genera el siguiente mensaje de una conversación. **Resultado: bueno para esta consulta**; trabajó con fragmentos de búsqueda, no con la página completa.
+- **Codex:** se pasó el mismo prompt a `codex exec` como GPT‑6 Luna, CLI 0.177.4, en sesión efímera con sandbox de solo lectura. Usó la herramienta web `web_search` integrada, no DDGS. Su primera búsqueda `site:docs.ollama.com/api/chat Ollama chat API` no devolvió resultados. Reformuló la búsqueda; obtuvo una lista mixta y luego abrió `https://docs.ollama.com/api/chat`. Explicó correctamente el endpoint, los mensajes, el streaming, las herramientas y las respuestas estructuradas. **Resultado final: bueno**, aunque necesitó corregir una primera búsqueda fallida y filtrar resultados menos pertinentes.
+
+**Tarea documental — localizar el identificador de la señal de emergencia**
+
+Prompt exacto enviado a Qwen y Codex:
+
+> Busca en el corpus local el identificador de la señal de emergencia del taller de pruebas. Cita la fuente.
+
+- **Qwen:** se pasó con `--enable-rag` a `2_agente_qwen.py`. Qwen pidió `buscar_corpus`; el arnés pidió permiso para leer `5_corpus_rag.json`, aplicó TF-IDF y devolvió sus dos primeros fragmentos. Qwen respondió `ORQUIDEA-731` y citó `informe_sintetico_senal_emergencia.txt`. **Resultado: bueno**; recuperó el dato y la fuente correcta.
+- **Codex:** se pasó el mismo prompt a GPT‑6 Luna mediante `codex exec` efímero y de solo lectura. Para aislar la sesión se puso una copia temporal del mismo `5_corpus_rag.json`; se comprobó que original y copia tenían el mismo SHA‑256. Codex usó `rg --files` y una búsqueda `rg -n -i -C 3` de términos relacionados. Respondió `ORQUIDEA-731` y citó el mismo nombre de fuente y el documento `doc-emergencia-01`. **Resultado: bueno para este corpus pequeño**; encontró el dato, pero fue una búsqueda léxica de texto, no RAG con TF-IDF ni embeddings.
+
+| Sistema | Tarea documental: pared total observada | Tarea web: pared total observada | Nota de interpretación |
+|---|---:|---:|---|
+| Qwen + Ollama local | 26,878 s para pedir la herramienta + 0,003 s en el ciclo de lectura/recuperación + 19,067 s para responder | 30,145 s para pedir la herramienta + 2,519 s en la búsqueda + 40,264 s para responder | Las fases de Qwen se midieron por separado. El tiempo de herramienta incluye la interacción de permiso. |
+| GPT‑6 Luna + Codex CLI | 9,773 s para toda la tarea | 23,731 s para toda la tarea | Codex se ejecutó como una sola sesión remota; no se separó el tiempo de cada herramienta y turno. |
+
+Los cuatro resultados fueron correctos en esta muestra. No se debe concluir que Codex sea más rápido: Qwen usó Ollama local en CPU y Codex, un servicio remoto; además, cada sistema tiene runtime, instrucciones, herramientas y métricas distintos. Codex informó tokens de todo su turno, incluidas instrucciones y uso de herramientas, mientras que Ollama cuenta los tokens del prompt de cada petición; esas cifras tampoco son directamente comparables.
+
+El detalle de prompts, comandos, rutas, respuestas, evaluaciones, tiempos y límites está en [`5_comparacion_qwen_codex.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/5_comparacion_qwen_codex.json). La comparación es ilustrativa: una consulta por sistema y tarea, documentos sintéticos y una búsqueda web puntual.
+
 #### Riesgos y límites
 
 Documentos privados pueden copiarse a un índice o servicio remoto; documentos obsoletos pueden parecer válidos; contenido malicioso puede incluir instrucciones que el modelo confunda con órdenes. El arnés conserva fuente y permiso y trata el material recuperado como dato no confiable, sujeto a verificación y a los controles de [privacidad e inyección](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción).
