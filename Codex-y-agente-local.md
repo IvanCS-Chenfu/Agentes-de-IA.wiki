@@ -322,7 +322,7 @@ if __name__ == "__main__":
     print(f"{args.a} + {args.b} = {resultado}")
 ```
 
-La llamada `python3 3_suma.py 12 15` y la comprobación de que imprime la suma se reservan al [3.4, sobre terminal y supervisión](#34-terminal-permisos-y-supervisión). En este paso no se ejecutó el archivo.
+La llamada `python3 3_suma.py 12 15` y la comprobación de su salida se realizan en el [3.4, sobre terminal y supervisión](#34-terminal-permisos-y-supervisión).
 
 #### Resultado de la prueba con Qwen
 
@@ -410,17 +410,46 @@ Acceso al ordenador es una capacidad externa suministrada por herramientas. La s
 
 ### 3.4. Terminal, permisos y supervisión
 
-Una herramienta de terminal puede invocar procesos y combinar operaciones; por eso una instrucción de lenguaje natural no es una frontera de seguridad suficiente. El arnés define qué comandos están disponibles, con qué argumentos, directorio, variables, red y permisos. El sistema operativo y el sandbox limitan además los recursos que el proceso puede tocar.
+Una herramienta de terminal puede iniciar procesos y combinar operaciones. Una instrucción en lenguaje natural no limita por sí sola lo que el proceso puede hacer: esa frontera la establecen el arnés y el sistema operativo. Hay que fijar los comandos y argumentos aceptados, el directorio, el entorno, el acceso a red y archivos, y los límites de tiempo y salida.
 
-Para cada prueba se debe saber qué proceso se ejecuta, con qué identidad, qué directorio usa, si puede escribir, acceder a la red o leer secretos, y qué registro queda. En nuestro agente, cada comando de terminal pedirá permiso explícito antes de lanzarse, incluso si parece de solo lectura; el proceso quedará confinado a `3_2_Arnés/`. La primera práctica se limita a comandos de inspección inofensivos dentro de un contenedor o workspace desechable. Se añade una operación de escritura solo cuando se conoce el efecto y existe recuperación.
+En esta práctica, `ejecutar_comando` **no abre una shell**. Recibe una lista de argumentos, sin interpretación de `;`, tuberías, redirecciones ni sustitución de comandos. La lista permite únicamente `ls`, la lectura de `dato_sintetico.txt` y la ejecución de `3_suma.py` o `3_suma_codex.py` con dos números finitos acotados. El programa valida la petición y su propósito, muestra el comando y pide una aprobación nueva antes de cada invocación. Si se deniega, no inicia el proceso.
 
-Las aprobaciones se tratan como decisiones visibles: mostrar propósito y operación antes de cada lectura, escritura, comando o búsqueda web; denegar una solicitud debe impedir su ejecución. Una acción aprobada no se considera correcta por defecto: se verifica la salida y el estado. Codex se observa con la política disponible en la sesión real; no se generaliza desde un único nivel de aprobación.
+El runner usa `subprocess` con `shell=False` y bubblewrap. Separa el namespace de red y PID, monta `/usr` de solo lectura, limpia las variables de entorno, usa `/tmp` efímero y fija el directorio de trabajo en `/workspace`. Solo monta en lectura el workspace para `ls` o el archivo concreto necesario para cada operación; por eso las sumas pueden leer los scripts pero no modificarlos. Cada proceso tiene un timeout de 5 s y un máximo de 4096 bytes por canal de salida; el runner termina el grupo de procesos al excederse esos límites. La herramienta de escritura revisable del 3.3 sigue siendo una operación distinta, con sus propios permisos.
 
-La **CLI** (*command-line interface*) permite invocar el agente y configurar una tarea desde la terminal. Una ejecución **headless** o no interactiva se inicia sin una persona contestando a cada paso en una interfaz gráfica; no significa que desaparezcan permisos, límites o logs. Por ejemplo, `codex exec` está documentado para tareas no interactivas. Antes de automatizarlo hay que restringir el workspace, la política de aprobación, el tiempo y los recursos, porque un proceso automático puede ejecutar las capacidades que se le hayan concedido.
+> **Requisito del entorno:** bubblewrap necesita que el sistema anfitrión permita crear los namespaces requeridos. Si la capa de contenedores o el perfil de seguridad los bloquea, la invocación falla antes de ejecutar el comando. El arnés no rebaja el aislamiento ni cambia a ejecución directa como fallback.
 
-> TODO — Código principal: añadir al arnés una herramienta de ejecución acotada a comandos inocuos y un registro saneado de argumentos, salida y código de retorno; compararla con la actividad de Codex en un entorno de prueba.
->
-> TODO — Recurso visual principal: tabla o esquema de capacidades (leer, escribir, ejecutar, red, secretos), alcance de permiso, aprobación y forma de recuperación.
+#### Prueba reproducible
+
+Con Ollama 0.40.21 y Qwen3.5 9B `Q4_K_M` en CPU, se lanzó:
+
+```bash
+python3 2_agente_qwen.py --enable-terminal --max-steps 10 \
+  --message 'Lista el workspace, lee dato_sintetico.txt y ejecuta 3_suma.py y 3_suma_codex.py con 12 y 15.'
+```
+
+En la repetición documentada, Qwen solicitó las cuatro operaciones en turnos separados. Se aprobó explícitamente cada operación; la lectura del archivo también pasó por su permiso específico. Todos los procesos terminaron con código 0. La lectura devolvió el dato sintético `LIMA-482` y el nombre `brújula azul`; ambos programas imprimieron `12.0 + 15.0 = 27.0`. El agente describió los tres primeros pasos, pero su respuesta final quedó incompleta al comenzar el cuarto, aunque la llamada de esa herramienta sí terminó correctamente. Esto separa el resultado verificable del comando de la calidad del resumen redactado por el modelo.
+
+La tabla de abajo recoge los comandos y su evidencia. Los tiempos de proceso proceden de una repetición directa del mismo runner aislado: `ls`, 0,013358 s; lectura, 0,011776 s; suma de Qwen, 0,063847 s; suma de Codex, 0,057560 s. Las llamadas directas confirman el `stdout`, `stderr` y el código de retorno sin depender del resumen del modelo.
+
+| Operación solicitada | Efecto y permiso | Resultado observado |
+|---|---|---|
+| `ls` | Lista el workspace; aprobación antes de ejecutar. | Código 0. Mostró los archivos del ejercicio dentro del sandbox. |
+| `cat dato_sintetico.txt` | Lee solo el archivo sintético; aprobación de lectura y de ejecución. | Código 0; devolvió `LIMA-482` y `brújula azul`. |
+| `python3 3_suma.py 12 15` | Ejecuta el programa de Qwen; aprobación por llamada. | Código 0; `12.0 + 15.0 = 27.0`. |
+| `python3 3_suma_codex.py 12 15` | Ejecuta el programa generado por Codex; aprobación por llamada. | Código 0; `12.0 + 15.0 = 27.0`. |
+| `python3 -c ...`, `cat ../...`, `rm -rf *`, argumento `12;id` | Casos negativos: petición fuera de la lista, ruta no permitida y metacaracter no numérico. | Los cuatro se rechazaron en la validación; el runner no se llamó y no se inició ningún proceso. |
+
+Se compararon los dos archivos de suma con los mismos valores. El primero fue creado por Qwen en 3.3 y el segundo corresponde a la salida de GPT-6 Luna mediante Codex CLI, guardada aparte para comparación. La prueba actual ejecutó ambos archivos con el agente de Qwen; no es una comparación de velocidad entre modelos. El código de cada script fue ejecutado por Python local dentro del mismo aislamiento.
+
+Como referencia separada, se pidió a GPT-6 Luna mediante Codex CLI 0.177.4 que ejecutara esos mismos dos comandos, en sesión efímera y sandbox `read-only`. Codex informó código de retorno 0 y la salida `12.0 + 15.0 = 27.0` en ambos casos; no modificó archivos. En esa sesión no apareció una aprobación individual por comando, mientras que nuestro agente la solicitó cuatro veces. Esto describe solo las interfaces y políticas observadas en estas ejecuciones, no una equivalencia interna entre los dos sandboxes. Codex informó 4546 tokens del turno; su indicación de `0 ms` para los procesos no se usa como comparación de rendimiento.
+
+#### Tiempos de modelo y límites de la prueba
+
+Las latencias de Qwen son del loop completo de la conversación, no del proceso de terminal: llamada 1, 55,945 s; llamada 2, 18,047 s; llamada 3, 27,234 s; llamada 4, 34,035 s; resumen final, 87,980 s (`total_duration` de Ollama prácticamente igual). El tiempo que el arnés atribuye a cada herramienta fue 17,873 s, 21,700 s, 15,304 s y 36,776 s, respectivamente; **incluye la interacción y espera de aprobación**, por lo que no representa la duración del proceso. Usa los tiempos de ejecución directos de la tabla para conocer el coste de `ls`, `cat` y las sumas.
+
+Una primera repetición desde esta sesión fue bloqueada por la política del contenedor al crear el namespace de red: bubblewrap devolvió `Operation not permitted` y no ejecutó los comandos. La repetición autorizada con los permisos de sistema necesarios sí pudo crear el aislamiento y completó las operaciones. Esto demuestra una dependencia real de la configuración anfitriona; el fallo inicial es seguro porque no hubo fallback sin sandbox.
+
+No se forzaron las condiciones de timeout o exceso de salida: sus límites están configurados, pero esta prueba no valida su activación en un proceso real. Tampoco se concedieron escritura ni red al proceso. El JSON [4_resultados_terminal.json](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/4_resultados_terminal.json) y el [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/README.md) conservan la configuración y las salidas detalladas.
 
 #### ⚠️ Errores frecuentes
 
@@ -449,6 +478,8 @@ La terminal da acceso a procesos; la CLI ofrece una interfaz de invocación y el
 | [Codex IDE extension](https://developers.openai.com/codex/ide) | Documenta el flujo de trabajo de Codex dentro del editor y la revisión local de cambios. |
 | [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | Diferencia `codex exec` como integración para trabajos no interactivos y CLI como superficie de ejecución. |
 | [MCP Security Best Practices](https://modelcontextprotocol.io/specification/2025-11-25/basic/security_best_practices) | Riesgos por exposición de datos y ejecución arbitraria, y la necesidad de control del usuario. |
+| [Python: `subprocess`](https://docs.python.org/3/library/subprocess.html) | Ejecución de procesos con argumentos separados y control explícito de `shell`. |
+| [Bubblewrap: `bwrap(1)`](https://manpages.debian.org/bookworm/bubblewrap/bwrap.1.en.html) | Namespaces, mounts de solo lectura, entorno y opciones del sandbox que usa la práctica. |
 
 ### 3.5. Recuperación y RAG: aportar documentos relevantes
 
