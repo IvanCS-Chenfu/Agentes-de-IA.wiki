@@ -545,11 +545,11 @@ La pregunta de control fue «¿Qué identificador interno tiene la señal de eme
 
 | Condición | Qué recibió Qwen | Respuesta | ¿Encontró el dato? | Pared / `total_duration` de Ollama |
 |---|---|---|---:|---:|
-| Sin evidencia | Solo la pregunta | Se abstuvo: no podía determinarlo. | No | 11,845 / 11,801 s |
-| Fragmento manual | Pregunta y fragmento correcto | `ORQUIDEA-731`. | Sí | 10,682 / 10,681 s |
-| Recuperación automática | Pregunta y el mismo fragmento, elegido por TF-IDF junto con un distractor | `ORQUIDEA-731`. | Sí | 5,790 / 5,789 s |
+| Sin evidencia | Solo la pregunta | Se abstuvo: no podía determinarlo. | No | 23,198 / 23,177 s |
+| Fragmento manual | Pregunta y fragmento correcto fijado en el script | `ORQUIDEA-731`. | Sí | 10,040 / 10,038 s |
+| Recuperación automática | Pregunta y solo el fragmento top‑1 de TF-IDF; el registro conserva también un segundo candidato distractor | `ORQUIDEA-731`. | Sí | 5,983 / 5,982 s |
 
-TF-IDF tardó 0,000234 s en esta colección pequeña y situó primero el documento correcto (score 7,849687); un distractor quedó segundo (5,364780). Ambas condiciones con evidencia enviaron 124 tokens de prompt según Ollama, frente a 62 en la condición sin evidencia. La llamada de generación más corta tras recuperación no prueba una ventaja de velocidad: hubo una ejecución por condición y el orden puede introducir variación. El resultado muestra que con el fragmento correcto Qwen contestó correctamente, mientras que sin evidencia se abstuvo.
+TF-IDF tardó 0,000311 s en esta colección pequeña y situó primero el documento correcto (score 7,849687); un distractor quedó segundo (5,364780). En esta comparación se pasó solo el top‑1 al modelo; el segundo candidato se conserva en el registro para evaluar la recuperación. El agente integrado, en cambio, devuelve sus dos primeros fragmentos a Qwen. Ambas condiciones con evidencia enviaron 124 tokens de prompt según Ollama, frente a 62 en la condición sin evidencia. La primera llamada registró 12,671 s de carga; las dos siguientes, 0,001 s. También varió el prefill. Por eso las latencias no atribuyen una ventaja a ninguna condición: hubo una ejecución por caso, en orden fijo, con carga inicial desigual. El resultado muestra que con el fragmento correcto Qwen contestó correctamente, mientras que sin evidencia se abstuvo.
 
 En la prueba integrada, Qwen tardó 26,878 s en solicitar `buscar_corpus`; tras aprobar la lectura de 1.371 bytes, recuperación y preparación de herramienta registraron 0,003 s, y la respuesta tardó 19,067 s. Respondió `ORQUIDEA-731` y citó `informe_sintetico_senal_emergencia.txt`. Para web, tardó 30,145 s en pedir `buscar_web`; se aprobó la consulta visible «documentación oficial Ollama API de chat», el proveedor devolvió tres resultados y el primero enlazaba a la [API de chat oficial](https://docs.ollama.com/api/chat). Qwen resumió el fragmento en 40,264 s. Una sola ejecución local no permite generalizar latencias entre modelos, CPU, runtimes y servicios web.
 
