@@ -416,6 +416,20 @@ En esta práctica, `ejecutar_comando` **no abre una shell**. Recibe una lista de
 
 El runner usa `subprocess` con `shell=False` y bubblewrap. Separa el namespace de red y PID, monta `/usr` de solo lectura, limpia las variables de entorno, usa `/tmp` efímero y fija el directorio de trabajo en `/workspace`. Solo monta en lectura el workspace para `ls` o el archivo concreto necesario para cada operación; por eso las sumas pueden leer los scripts pero no modificarlos. Cada proceso tiene un timeout de 5 s y un máximo de 4096 bytes por canal de salida; el runner termina el grupo de procesos al excederse esos límites. La herramienta de escritura revisable del 3.3 sigue siendo una operación distinta, con sus propios permisos.
 
+#### Del arnés al programa ejecutado
+
+Los subapartados anteriores construyeron el mismo arnés por etapas: [el código compartido `2_agente_qwen.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) implementó primero el loop y la lectura del 3.2; en el 3.3 se añadió `escribir_archivo`, que permitió a Qwen proponer [el programa `3_suma.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/3_suma.py). En este paso, el mismo arnés añade `ejecutar_comando` y ejecuta ese programa. El archivo [`3_suma_codex.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/3_suma_codex.py) fue generado aparte por Codex para comparar las salidas; Qwen no lo creó.
+
+El recorrido completo de la suma creada por Qwen es:
+
+1. Se pide a Qwen que cree `3_suma.py`; el modelo devuelve una llamada estructurada a `escribir_archivo` con ruta y contenido.
+2. El arnés valida la ruta, solicita autorización para inspeccionar el destino y preparar un diff, lo muestra y pide una autorización separada para guardar el código.
+3. En una petición posterior, se pide ejecutar `3_suma.py` con `12` y `15`. Qwen solicita `ejecutar_comando` con esos argumentos.
+4. El arnés valida la lista de comandos y los números, muestra la operación y pide permiso. Tras aprobarla, bubblewrap ejecuta Python en el workspace de solo lectura y sin red.
+5. El arnés devuelve a Qwen la salida `12.0 + 15.0 = 27.0`; el modelo puede redactar la respuesta final. La prueba hizo el mismo recorrido con `3_suma_codex.py`.
+
+Así, Qwen propone tanto el contenido inicial como la petición de ejecución, pero es el arnés quien guarda el archivo después de revisar el diff y quien inicia el proceso después de validarlo y obtener permiso.
+
 > **Requisito del entorno:** bubblewrap necesita que el sistema anfitrión permita crear los namespaces requeridos. Si la capa de contenedores o el perfil de seguridad los bloquea, la invocación falla antes de ejecutar el comando. El arnés no rebaja el aislamiento ni cambia a ejecución directa como fallback.
 
 #### Prueba reproducible
