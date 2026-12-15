@@ -665,16 +665,22 @@ Para superar la limitación observada en 3.5, donde `qwen3.5:9b` respondió HTTP
 
 El programa [`6_evaluar_rag_avanzado.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/6_evaluar_rag_avanzado.py) genera 512 distractores deterministas y combina 11 documentos base. Antes de indexar filtra el documento reservado para el rol `viewer`, dejando **522 documentos públicos**. Siete consultas etiquetadas cubren código exacto, paráfrasis, versión vigente, pregunta que requiere dos fuentes, control de acceso y dato ausente. Se comparan TF-IDF, vector exacto, HNSW, fusión RRF y RRF reordenado por Qwen. La prueba es sintética y de una sola ejecución: muestra cómo medir cada decisión, no proclama un ganador general.
 
-Desde la raíz de un clon del repositorio, prepara el almacén local y deja Ollama activo en una terminal:
+Desde la raíz de un clon del repositorio, abre una primera terminal e inicia Ollama con el almacén local del proyecto. Deja esta terminal abierta:
 
 ```bash
 export OLLAMA_MODELS="$(pwd)/modelos/almacen"
-ollama pull embeddinggemma:300m
-ollama pull qwen3.5:9b
 ollama serve
 ```
 
-En otra terminal, desde la carpeta del ejercicio:
+En una segunda terminal, descarga los modelos a través del servidor que acabas de iniciar:
+
+```bash
+ollama pull embeddinggemma:300m
+ollama pull qwen3.5:9b
+ollama list
+```
+
+Desde esa segunda terminal, ejecuta la preparación y la prueba:
 
 ```bash
 cd uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés
