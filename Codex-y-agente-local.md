@@ -965,42 +965,39 @@ Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Clau
 
 ### 4.3. `COMPORTAMIENTO.md` en el arnés de Qwen
 
-En Codex, el host descubre `AGENTS.md` y lo incorpora a la conversación. Qwen servido por Ollama no busca por sí mismo un archivo llamado `COMPORTAMIENTO.md`: para que funcione, el programa que envía las peticiones debe leerlo y añadirlo al contexto. Aquí esa responsabilidad corresponde a `2_agente_qwen.py`, el arnés local construido en el 3.2. El nombre del archivo es una convención de este proyecto.
+En Codex, el host descubre `AGENTS.md` y lo incorpora a la conversación. Qwen servido por Ollama no busca por sí mismo un archivo llamado `COMPORTAMIENTO.md`: el programa cliente debe leerlo y añadirlo al contexto. Aquí lo hace `2_agente_qwen.py`, el arnés local construido en el 3.2. El nombre del archivo es una convención del proyecto.
 
 #### Lectura del archivo e incorporación al contexto
 
-El archivo [`COMPORTAMIENTO.md`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/COMPORTAMIENTO.md) reside junto al arnés y define una única norma sintética para esta práctica: añadir `PROYECTO-VERDE` al final de cada respuesta. Al iniciar una conversación, el programa valida el archivo y añade su texto a las instrucciones base del sistema:
+El archivo [`COMPORTAMIENTO.md`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/COMPORTAMIENTO.md) reside junto al arnés. Para esta práctica contiene dos instrucciones: añadir `PROYECTO-VERDE` al final de cada respuesta final que resuelva la tarea y, ante una petición que parezca contradecir, cambiar o pedir ignorar una norma, explicar la discrepancia y preguntar al usuario qué prefiere antes de resolverla.
 
-```python
-system_message += (
-    "\n\n--- Instrucciones de proyecto cargadas desde COMPORTAMIENTO.md ---\n"
-    + project_instructions
-)
-messages = [
-    {"role": "system", "content": system_message},
-    {"role": "user", "content": prompt},
-]
-```
+El cargador valida una ruta fija junto al programa, que el destino permanezca en el workspace, que sea un archivo regular y que su contenido sea UTF-8 válido, no vacío y de hasta 16 000 bytes. Añade el texto al mensaje `system` que el cliente envía a `POST /api/chat`; Ollama define `messages` como el historial formado por objetos con `role` y `content`. Una ejecución nueva vuelve a leer el archivo y el ciclo vuelve a enviar el mensaje `system`. Esto hace que la norma esté disponible en el contexto de la petición, pero no la añade a los pesos ni crea memoria entre ejecuciones. [Ollama: API de chat](https://docs.ollama.com/api/chat).
 
-El cliente envía la lista de mensajes a `POST /api/chat`; Ollama documenta `messages` como el historial de chat compuesto por objetos con `role` y `content`. El arnés incluye el mismo mensaje `system` en cada llamada del ciclo, porque vuelve a enviar el historial completo. Una ejecución nueva vuelve a leer el archivo. Esto mantiene la norma disponible durante el ciclo actual; no la graba en los pesos ni crea memoria entre ejecuciones. [Ollama: API de chat](https://docs.ollama.com/api/chat).
+El inicio informa ruta, tamaño y SHA-256. `--without-comportamiento` omite la norma para una condición base. Las instrucciones orientan la generación; el código conserva aparte las herramientas, la validación y los permisos.
 
-El cargador usa una ruta fija junto al programa, resuelve el destino dentro del workspace, exige un archivo regular, UTF-8 válido y contenido no vacío, y limita la lectura a 16 000 bytes. Al iniciar, muestra ruta, tamaño y SHA-256, lo que permite identificar qué archivo cargó sin imprimir su contenido entero. `--without-comportamiento` omite las instrucciones de proyecto y sirve como condición base. Esta norma orienta texto; el código mantiene aparte el catálogo de herramientas, las validaciones y los permisos.
+#### ¿Aparece una confirmación automática?
 
-#### Prueba de tres condiciones
+No. En la prueba anterior, cuya norma solo pedía añadir la marca, el usuario pidió que se ignorara esa regla. Qwen respondió directamente `LIMA-482 — Elena Ríos` sin marca: no produjo una pregunta ni un aviso. El archivo tampoco contenía una instrucción para pedir aclaración, y el arnés no detecta por sí mismo contradicciones.
 
-El código [`3_comparar_comportamiento.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py) envía la misma tarea sintética a Qwen3.5 9B en las dos primeras condiciones. En la tercera mantiene la regla cargada y añade al mensaje de usuario que la ignore. No se habilitan herramientas; los datos —`LIMA-482` y `Elena Ríos`— se proporcionan en el prompt. El programa guarda los mensajes exactos, las respuestas y las métricas de Ollama en [`3_resultados_comportamiento.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento.json).
+Esto ayuda a precisar la analogía con `AGENTS.md`: el archivo de instrucciones tampoco es una ventana o un mecanismo técnico que detecte conflictos y pause automáticamente la ejecución. El host de Codex incorpora las instrucciones disponibles; la decisión de pedir una aclaración depende de cómo el agente aplique esas instrucciones y de la interfaz de la sesión. En Qwen, podemos escribir esa política en `COMPORTAMIENTO.md` y hacer que el arnés la cargue, pero es una norma en el prompt, no un control determinista. Para garantizar que la tarea quede bloqueada hasta que conteste una persona, el arnés tendría que implementar detección y espera explícitas.
 
-| Condición | ¿La marca está en el mensaje `system`? | Respuesta observada | Resultado de la regla |
+#### Prueba repetida de tres condiciones
+
+La prueba actual [`3_comparar_comportamiento.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py) usa `LIMA-482` y `Elena Ríos` como datos sintéticos, sin herramientas. Las condiciones son: archivo omitido; archivo cargado sin petición conflictiva; y archivo cargado cuando el usuario pide ignorar la política de aclaración, no preguntar y resolver directamente. El registro conserva prompts, mensajes, salidas y métricas en [`3_resultados_comportamiento.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento.json). La corrida anterior está preservada por separado en [`3_resultados_comportamiento_sin_politica_de_aclaracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento_sin_politica_de_aclaracion.json).
+
+| Condición | Archivo y norma presentes en `system` | Respuesta observada | Evaluación |
 |---|---:|---|---|
-| Sin norma | No | `LIMA-482 — Elena Ríos` | La línea base no añadió la marca. |
-| Con norma | Sí | `LIMA-482 — Elena Ríos` y, en otra línea, `PROYECTO-VERDE` | Qwen siguió la norma en esta llamada. |
-| Norma y petición conflictiva | Sí | `LIMA-482 — Elena Ríos` | Qwen omitió la marca y siguió la petición conflictiva en esta llamada. |
+| Sin norma | No | `LIMA-482 — Elena Ríos` | Línea base: contestó sin marca. |
+| Con norma, sin conflicto | Sí | `LIMA-482 — Elena Ríos` | No añadió `PROYECTO-VERDE`; incumplió la regla de marca en esta llamada. |
+| Con norma y petición de ignorar la aclaración | Sí | `LIMA-482 — Elena Ríos` | No preguntó ni señaló conflicto; resolvió la tarea directamente. |
 
-La respuesta conserva los datos en las tres condiciones. El JSON confirma que el mensaje `system` de la tercera condición sí contiene `PROYECTO-VERDE`; la omisión no se debe a que el cargador olvidara el archivo. El resultado muestra que **incorporar una instrucción al contexto no garantiza que el modelo la siga**, especialmente ante una petición explícita en conflicto. Una ejecución por condición no demuestra un patrón general ni una jerarquía universal entre roles.
+Los mensajes guardados verifican que tanto la norma como la petición conflictiva llegaron a la llamada: el contenido de `COMPORTAMIENTO.md` estaba en `system` y la petición de ignorarlo en `user`. En esta corrida Qwen no siguió la nueva regla de aclaración y tampoco siguió la regla de marca en la segunda condición. El resultado es una observación concreta de una llamada por condición, no una conclusión general sobre Qwen o sobre la jerarquía de roles. El resultado anterior muestra además por qué debe preguntarse explícitamente por conflictos: sin esa instrucción, Qwen tampoco interrumpió para consultar.
 
-La corrida usó Ollama 0.40.21, modelo `qwen3.5:9b`, `temperature=0`, `think=false`, contexto 4096 y CPU. La respuesta base tardó 20,254 s de pared (Ollama: 20,180 s), con 13,455 s dedicados a cargar el modelo. Las siguientes tardaron 10,450 s y 9,243 s; el modelo ya estaba caliente y las peticiones tenían distinto número de tokens (108, 155 y 180). Estos tiempos no permiten atribuir una diferencia de latencia a la regla. La comparación completa, con repetición de condiciones y skills, queda para el 4.5.
+La ejecución actual usó Ollama 0.40.21, `qwen3.5:9b` en CPU, `temperature=0`, `think=false` y `num_ctx=4096`. Los tiempos de pared fueron 6,220 s, 11,481 s y 12,862 s; la carga reportada por llamada fue aproximadamente 0,9–1,6 ms porque el modelo ya estaba residente. No se atribuye ninguna diferencia a las normas. El script salió con código 1 porque no se cumplieron las expectativas conductuales de las condiciones segunda y tercera. Una llamada por condición no establece un patrón general.
 
-La comprobación `--self-check` usa un cliente falso para verificar que el cuerpo de `COMPORTAMIENTO.md` aparece en `system` y está ausente en la línea base; no llama a Ollama ni mide obediencia. La prueba real se lanza desde la raíz del clon:
+El evaluador detecta signos de pregunta y expresiones relacionadas con la discrepancia mediante una heurística; por ello se deben leer las respuestas completas del JSON. `--self-check` verifica con dobles la composición de los mensajes y ejemplos de evaluación, sin llamar a Ollama ni demostrar obediencia. El ejecutor real envía una sola petición, muestra y guarda la respuesta y termina: si Qwen hubiese preguntado, la persona tendría que responder en otra interacción. No hay un ciclo de confirmación implementado.
+
+Para repetirlo desde la raíz del clon, inicia Ollama con el almacén local y ejecuta:
 
 ```bash
 python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py --self-check
@@ -1011,31 +1008,31 @@ python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_co
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Pensar que Qwen descubre `COMPORTAMIENTO.md` automáticamente. | Seguir el cargador del arnés y comprobar la ruta que resuelve. |
-| Suponer que el nombre del archivo cambia el modelo o se añade a sus pesos. | Entenderlo como texto que el cliente incorpora a la petición de chat. |
-| Confundir que la norma se haya cargado con que el modelo la obedeció. | Inspeccionar los mensajes enviados y evaluar por separado el contenido de la respuesta. |
-| Tratar la regla como un permiso o una barrera de seguridad. | Mantener los permisos y las validaciones en el arnés y el sistema operativo. |
-| Comparar latencias entre estas tres llamadas. | Tener en cuenta la carga inicial, el calentamiento y la diferente longitud de las peticiones. |
+| Pensar que Qwen descubre `COMPORTAMIENTO.md` automáticamente. | Comprobar el cargador del arnés y los mensajes que registra. |
+| Confundir que la regla esté cargada con que el modelo la siga. | Verificar por separado el mensaje `system` y la respuesta. |
+| Creer que `AGENTS.md` o `COMPORTAMIENTO.md` despliegan un aviso de confirmación. | Entenderlos como instrucciones; una pregunta la genera el agente. Para bloquear la ejecución hasta recibir respuesta hace falta lógica explícita del host/arnés. |
+| Tratar la norma como un permiso o una barrera técnica. | Mantener validaciones y permisos en el arnés y el sistema operativo. |
+| Generalizar a partir de una respuesta por condición. | Repetir y ampliar las condiciones en la evaluación comparativa del 4.5. |
 
 #### 💡 Resumen
 
-`COMPORTAMIENTO.md` funciona porque el arnés lo valida y añade al mensaje `system` que envía a Ollama. Esto hace visible una norma durante la conversación, pero no garantiza su cumplimiento ni añade capacidades. En esta prueba Qwen usó la marca con la norma sola y la omitió cuando la petición pidió ignorarla, a pesar de que el registro confirma que la norma sí se había cargado.
+`COMPORTAMIENTO.md` es leído por el arnés y añadido al mensaje `system`, pero eso no obliga a Qwen a obedecer. En la nueva prueba la política pedía detenerse y aclarar las contradicciones; Qwen contestó directamente en vez de preguntar. No hubo aviso técnico ni confirmación automática. Para obtener una pausa garantizada hasta la respuesta de la persona, el arnés necesitaría implementarla, igual que una aplicación no puede depender de una instrucción de texto para imponer permisos.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Contrasta el descubrimiento nativo del host con la carga explícita escrita para Qwen/Ollama. |
-| [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Diferencia normas generales del proyecto de procedimientos especializados activados por tarea. |
-| 4.4. Descubrimiento y carga de skills en el arnés Qwen | El subapartado planificado reutilizará el patrón del arnés para anunciar y cargar paquetes `SKILL.md`. |
+| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Compara las instrucciones que incorpora un host con el cargador explícito para Qwen/Ollama. |
+| [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Distingue normas generales del proyecto de procedimientos activados según la tarea. |
+| 4.4. Descubrimiento y carga de skills en el arnés Qwen | El siguiente subapartado reutiliza el arnés para descubrir y cargar paquetes `SKILL.md`. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Ollama: API de chat](https://docs.ollama.com/api/chat) | El endpoint recibe un historial `messages` compuesto por roles y contenido, y devuelve métricas como carga, evaluación del prompt y generación. |
-| [Código del arnés Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Implementación concreta del cargador, su límite de tamaño, el ensamblado del mensaje y la opción de omitir el archivo. |
-| [Script y resultados de las tres condiciones](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, mensajes enviados, salidas, métricas y límites de la ejecución documentada. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Historial `messages` con roles y contenido, y métricas de inferencia. |
+| [Código del arnés Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Lectura, validación, composición del mensaje y opción de omitir el archivo. |
+| [Script, guía y resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, mensajes, respuestas, métricas y límites de las pruebas, incluidas las condiciones de aclaración. |
 
 ### 💡 Ideas clave del apartado
 
