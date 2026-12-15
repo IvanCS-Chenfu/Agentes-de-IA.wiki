@@ -26,7 +26,7 @@
 
   - [4.2. Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables)
 
-  - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](#43-comportamientomd-en-el-arnes-de-qwen)
+  - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](#43-comportamientomd-en-el-arnés-de-qwen)
 
 - [5. Herramientas, APIs y MCP](#5-herramientas-apis-y-mcp)
 
@@ -836,7 +836,7 @@ El archivo no se “activa” por contener reglas ni por su nombre. El **arnés*
 |---|---|---|
 | Codex CLI | `AGENTS.md` | Descubre instrucciones globales y las de la ruta del repositorio desde su raíz hasta el directorio de trabajo. La guía de prompting describe cada archivo descubierto como un mensaje separado, colocado antes del prompt del usuario y ordenado desde el ámbito general al más específico. Este detalle corresponde a Codex CLI y a la guía citada; otras superficies o versiones pueden presentar diferencias. |
 | Claude Code | `CLAUDE.md` | Lee el archivo al iniciar la sesión y lo incorpora como instrucciones de proyecto. Si el repositorio ya tiene `AGENTS.md`, Claude Code puede leerlo en lugar de `CLAUDE.md`. La documentación describe el contenido en el contexto de Claude, pero no afirma que use la misma serialización de mensajes que Codex CLI. |
-| Qwen con Ollama | [`COMPORTAMIENTO.md`](#43-comportamientomd-en-el-arnes-de-qwen) (convención de este proyecto) | Qwen no busca ese archivo automáticamente. El apartado 4.3 muestra cómo el arnés lo lee y lo incorpora a los mensajes de `/api/chat`; el nombre por sí solo no tiene significado especial para Qwen u Ollama. |
+| Qwen con Ollama | [`COMPORTAMIENTO.md`](#43-comportamientomd-en-el-arnés-de-qwen) (convención de este proyecto) | Qwen no busca ese archivo automáticamente. El apartado 4.3 muestra cómo el arnés lo lee y lo incorpora a los mensajes de `/api/chat`; el nombre por sí solo no tiene significado especial para Qwen u Ollama. |
 
 En Codex CLI, por tanto, el archivo no es un “primer prompt” generado para sustituir al usuario: es contexto que el arnés prepara y sitúa antes de la petición. La guía pública permite describir esa representación para Codex CLI. En Claude Code podemos afirmar que el archivo se lee al iniciar la sesión y forma parte del contexto; no debemos inventar detalles internos que su documentación no expone. En el arnés de Qwen, en cambio, sí podremos inspeccionar el código y registrar explícitamente qué mensaje enviamos.
 
