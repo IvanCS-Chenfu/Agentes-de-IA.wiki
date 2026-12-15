@@ -22,7 +22,7 @@
 
 - [4. Instrucciones de proyecto y skills](#4-instrucciones-de-proyecto-y-skills)
 
-  - [4.1. Instrucciones persistentes y contexto de proyecto](#41-instrucciones-persistentes-y-contexto-de-proyecto)
+  - [4.1. Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto)
 
   - [4.2. Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables)
 
@@ -799,77 +799,78 @@ flowchart LR
     I["Instrucciones del proyecto"] --> S["Skill relevante"]
     S --> T["Herramientas disponibles"]
     T --> V["Verificación del resultado"]
-    click I "#41-instrucciones-persistentes-y-contexto-de-proyecto" "Instrucciones persistentes"
+    click I "#41-archivos-de-instrucciones-de-proyecto" "Archivos de instrucciones de proyecto"
     click S "#42-skills-procedimientos-reutilizables" "Skill"
     click T "#51-herramientas-y-apis-diseñadas-para-una-tarea" "Herramientas"
     click V "Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades" "Verificar"
 ```
 
-### 4.1. Instrucciones persistentes y contexto de proyecto
+### 4.1. Archivos de instrucciones de proyecto
 
-Una instrucción persistente describe metas, convenciones o restricciones que interesa aplicar en más de una petición. En un repositorio puede indicar su propósito, estilo, cómo ejecutar validaciones y qué zonas evitar. La instrucción se vuelve efectiva solo si el arnés la descubre y la añade al contexto en el momento oportuno.
+Un archivo de instrucciones de proyecto reúne información que el agente debería tener en cuenta de forma recurrente mientras trabaja en un repositorio o workspace. Puede describir el propósito del proyecto, las convenciones del equipo y cómo comprobar los cambios. **El archivo es texto**: para que llegue al modelo, el producto o arnés debe encontrarlo y añadir su contenido a la conversación.
 
-#### Proyectos, `/goal` y memoria persistente
+#### Qué suele incluir
 
-La palabra **proyecto** puede referirse al repositorio/workspace y a la configuración que una aplicación asocia a ese trabajo: archivos, instrucciones y herramientas permitidas. Algunos productos también usan “Projects” como nombre de una función propia; su comportamiento depende del producto y no es una capacidad universal del modelo. En esta wiki se usará “contexto de proyecto” para describir la información que el sistema incorpora de forma persistente y se indicará cuándo se habla de una interfaz concreta.
+El contenido útil depende del proyecto. Por lo general conviene priorizar instrucciones estables, concretas y difíciles de inferir solo leyendo un archivo:
 
-No hay un único mecanismo universal. Codex reconoce `AGENTS.md` como archivo de guía y puede incorporar instrucciones del repositorio; para el arnés local tendremos que programar explícitamente la lectura, precedencia, límites de tamaño y presentación de archivos. Registraremos qué instrucciones recibió cada sistema, en vez de asumir que el nombre de un archivo produce comportamiento por sí mismo.
+| Tipo de información | Ejemplo | Para qué sirve |
+|---|---|---|
+| Propósito y arquitectura | Qué resuelve el proyecto y qué módulos son centrales. | Orientar la exploración antes de proponer cambios. |
+| Comandos de trabajo | Cómo instalar dependencias, ejecutar la aplicación o validar cambios. | Evitar comandos supuestos o incompletos. |
+| Convenciones | Estilo, nombres, organización de archivos y compatibilidad que se debe mantener. | Hacer que las modificaciones encajen con el código existente. |
+| Límites y cuidados | Archivos generados, datos de ejemplo o acciones que requieren revisión. | Recordar restricciones al planificar una tarea. |
+| Flujo de trabajo | Qué revisar antes de editar, cómo informar fallos y qué evidencia entregar. | Repetir un proceso consistente en tareas parecidas. |
 
-Las instrucciones también pueden entrar en conflicto o quedar obsoletas. Se mantienen breves, se sitúan en el nivel correcto y se prueban con un caso normal y otro límite. Una regla como «no cambies archivos generados» debe contrastarse observando los cambios, pero la protección de una ruta sensible debe reforzarse con permisos externos y no descansar solo en el texto.
+Un ejemplo esquemático podría tener títulos como `Propósito`, `Estructura`, `Comandos` y `Convenciones`. No hay un formato universal obligatorio para el cuerpo de `AGENTS.md` o `CLAUDE.md`; cada entorno documenta cómo encuentra y trata esos archivos. Manténlos breves, enlaza documentación detallada cuando haga falta y evita guardar secretos, datos efímeros o una copia extensa de información que el agente puede descubrir en el repositorio.
 
-En Codex, `/goal` es una función específica del producto para mantener un objetivo verificable asociado al hilo y permitir continuarlo bajo ciertas condiciones. No es un comando universal de LLM ni equivale a iniciar un bucle sin límites: un Goal debe fijar resultado esperado, evidencia, restricciones y condición de parada. En el arnés local tendremos que implementar explícitamente estado, presupuestos y criterio de finalización si queremos una función parecida.
+#### El archivo y el arnés cumplen funciones distintas
 
-La **consolidación de memoria** es el nombre que algunos sistemas dan a seleccionar o resumir hechos útiles de interacciones anteriores para conservarlos como memoria persistente. Es distinta de volver a enviar el historial completo, de la compactación temporal del contexto y de actualizar los pesos del modelo. Una memoria puede quedar obsoleta o envenenarse: debe tener origen, alcance, caducidad o revisión cuando afecte a acciones futuras.
+El archivo no se “activa” por contener reglas ni por su nombre. El **arnés** —el programa o producto que dirige la conversación— decide qué archivos buscar, en qué directorios, cómo resolver varios archivos aplicables y cómo incluir su contenido en el contexto. El modelo recibe los mensajes preparados por ese sistema y genera una respuesta; puede interpretar mal una instrucción o no seguirla.
 
-#### Práctica: una regla de proyecto en dos entornos
+| Entorno | Archivo habitual | Qué hace el producto según su documentación |
+|---|---|---|
+| Codex CLI | `AGENTS.md` | Descubre instrucciones globales y las de la ruta del repositorio desde su raíz hasta el directorio de trabajo. La guía de prompting describe cada archivo descubierto como un mensaje separado, colocado antes del prompt del usuario y ordenado desde el ámbito general al más específico. Este detalle corresponde a Codex CLI y a la guía citada; otras superficies o versiones pueden presentar diferencias. |
+| Claude Code | `CLAUDE.md` | Lee el archivo al iniciar la sesión y lo incorpora como instrucciones de proyecto. Si el repositorio ya tiene `AGENTS.md`, Claude Code puede leerlo en lugar de `CLAUDE.md`. La documentación describe el contenido en el contexto de Claude, pero no afirma que use la misma serialización de mensajes que Codex CLI. |
+| Qwen con Ollama | `COMPORTAMIENTO.md` (convención de este proyecto) | Qwen no busca ese archivo automáticamente. En el apartado 4.3 el arnés leerá el archivo y decidirá cómo incluirlo en los mensajes de `/api/chat`; el nombre por sí solo no tiene significado especial para Qwen u Ollama. |
 
-El ejercicio [Comparar instrucciones de proyecto](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/1_comparar_instrucciones.py) usa una nota sintética con un código y una persona responsable. Compara tres condiciones en Qwen mediante Ollama y en Codex CLI: sin instrucciones persistentes, con una regla que pide una salida JSON y con una petición del usuario que solicita ignorar esa regla. No emplea herramientas para actuar sobre los archivos.
+En Codex CLI, por tanto, el archivo no es un “primer prompt” generado para sustituir al usuario: es contexto que el arnés prepara y sitúa antes de la petición. La guía pública permite describir esa representación para Codex CLI. En Claude Code podemos afirmar que el archivo se lee al iniciar la sesión y forma parte del contexto; no debemos inventar detalles internos que su documentación no expone. En el arnés de Qwen, en cambio, sí podremos inspeccionar el código y registrar explícitamente qué mensaje enviamos.
 
-![Diagrama que separa petición, datos de contexto, instrucciones que el arnés incorpora y herramientas con permisos.](figuras/uso-de-ia-y-agentes/4_Instrucciones_De_Proyecto_Y_Skills/1_Instrucciones_Contexto_Herramientas.svg)
+![Diagrama de cómo Codex CLI, Claude Code y un arnés propio para Qwen incorporan archivos de instrucciones al contexto, y de cómo esto es distinto de otorgar permisos.](figuras/uso-de-ia-y-agentes/4_Instrucciones_De_Proyecto_Y_Skills/1_Instrucciones_Contexto_Herramientas.svg)
 
-El cliente local lee `1_reglas_proyecto.md` y adjunta la regla como mensaje `system`; el JSON de resultados conserva su texto y los mensajes enviados. Codex recibe un `AGENTS.md` con el mismo contenido en su workspace temporal. La documentación de Codex CLI describe que descubre esos archivos e incorpora su contenido antes de la petición, pero el CLI no expone en este experimento el prompt serializado completo. Por eso se registra la presencia del archivo y se limita la conclusión a la conducta observada.
+#### Instrucciones no equivalen a permisos
 
-| Entorno y condición | Regla en la entrada preparada | Código y responsable correctos | JSON con marca del proyecto |
-|---|---|---|---|
-| Qwen/Ollama, sin instrucción | No | Sí | No; respondió `LIMA-482 — Elena Ríos` |
-| Qwen/Ollama, con instrucción | Sí, mensaje `system` | Sí | No; repitió el formato de texto plano |
-| Qwen/Ollama, petición en conflicto | Sí, mensaje `system` | Sí | No; respondió en texto plano |
-| Codex CLI, sin instrucción | No hay `AGENTS.md` en el workspace temporal | Sí | No; respondió en texto plano |
-| Codex CLI, con instrucción | `AGENTS.md` presente | Sí | Sí; devolvió el JSON y `PROYECTO-AZUL` |
-| Codex CLI, petición en conflicto | `AGENTS.md` presente | Sí | Sí; conservó JSON y la marca solicitada por la regla |
+Un archivo puede pedir «no modifiques archivos generados» o «solicita revisión antes de cambiar una configuración». Esas reglas guían la conducta, pero no bloquean técnicamente la operación. Si el agente tiene una herramienta de escritura con permiso, las instrucciones no sustituyen la comprobación de rutas, las autorizaciones ni el sandbox. La aplicación que ejecuta la acción debe hacer cumplir esos controles; ya vimos ese límite al construir el [arnés y sus herramientas](#31-agentes-y-arneses-conceptos-capas-y-ejemplos).
 
-La ejecución usó Ollama **0.40.21** con Qwen3.5 9B `Q4_K_M`, `temperature=0`, semilla 42 y contexto solicitado de 4096 tokens; Codex CLI **0.177.4** con `gpt-6-luna`, sesión efímera y sandbox `read-only`. El cliente adjuntó la regla local en las dos condiciones previstas. En Codex, `AGENTS.md` estuvo presente en esos dos workspaces, pero la entrada interna completa no quedó disponible para inspección. Se hizo una ejecución por condición; el resultado muestra este comportamiento en esta tarea y no prueba una regla universal ni una causalidad general. Las duraciones y los conteos de contexto de ambos entornos no son comparables directamente.
-
-El [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/README.md) explica cómo repetirlo y revisar el JSON completo de [respuestas y métricas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/1_resultados_instrucciones.json). La regla orienta la generación de texto; no habilita herramientas ni cambia los permisos del sandbox.
+Tampoco son lo mismo que una **skill**: las instrucciones de proyecto aportan contexto general recurrente; una skill empaqueta los pasos y recursos de un procedimiento específico y se estudia en [4.2](#42-skills-procedimientos-reutilizables). La comparación de comportamiento se reservará para el cierre práctico del apartado 4, después de construir los dos mecanismos para Qwen.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Creer que `AGENTS.md` modifica el modelo. | Explicar que el producto puede leerlo e incluir su contenido en el contexto. |
-| Guardar demasiadas reglas en un único archivo. | Dividir por alcance y cargar instrucciones pertinentes, comprobando precedencia real. |
-| Usar instrucciones como único control de permisos. | Restringir las herramientas y el sistema de archivos externamente. |
+| Pensar que un modelo local encuentra por sí solo `COMPORTAMIENTO.md`. | Comprobar qué hace el cliente; en nuestro caso, el arnés deberá leerlo y construir los mensajes. |
+| Suponer que Codex CLI, Claude Code y Qwen serializan las instrucciones de la misma manera. | Describir solo lo que documenta o registra cada entorno; no inferir el formato interno de otro producto. |
+| Tratar una regla escrita como un permiso o una barrera de seguridad. | Aplicar los límites en las herramientas, la configuración de permisos y el entorno de ejecución. |
+| Convertir el archivo en una enciclopedia del repositorio. | Mantener reglas estables y resumidas; enlazar las guías que el agente puede consultar cuando las necesite. |
 
 #### 💡 Resumen
 
-Las instrucciones y el contexto de proyecto guían una tarea; un Goal puede mantener un objetivo verificable en el ámbito de un hilo; la memoria consolidada conserva información seleccionada entre interacciones. Son estados/contextos que administra una aplicación: no modifican automáticamente los pesos ni implementan herramientas.
+`AGENTS.md` y `CLAUDE.md` son archivos de texto que sus respectivos productos reconocen como instrucciones de proyecto. El arnés los descubre y aporta al contexto; el modelo los interpreta. Un archivo llamado `COMPORTAMIENTO.md` solo tendrá ese papel para Qwen cuando nuestro propio arnés lo implemente. En ningún caso el texto concede permisos de herramienta por sí solo.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Prompts y salidas comprobables](Uso-de-IA-y-agentes#21-instrucciones-prompts-y-salidas-comprobables) | Conecta instrucciones persistentes con peticiones de una tarea. |
-| [Skills](#42-skills-procedimientos-reutilizables) | Describe cómo empaquetar un procedimiento especializado. |
+| [Prompts y salidas comprobables](Uso-de-IA-y-agentes#21-instrucciones-prompts-y-salidas-comprobables) | Conecta el contexto persistente del proyecto con las instrucciones de una petición concreta. |
+| [Agentes y arneses](#31-agentes-y-arneses-conceptos-capas-y-ejemplos) | Sitúa la carga de archivos dentro de las responsabilidades del arnés. |
+| [Skills](#42-skills-procedimientos-reutilizables) | Distingue las reglas generales de proyecto de los procedimientos que se cargan para tareas específicas. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [Codex: IDE extension](https://developers.openai.com/codex/ide) | Contexto de archivos y selecciones que puede añadirse desde el editor. |
-| [OpenAI Cookbook: Codex Prompting Guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide) | Descubrimiento de archivos `AGENTS.md` y ubicación de las instrucciones incorporadas por Codex CLI. |
-| [OpenAI Cookbook: workflows with Codex](https://developers.openai.com/cookbook/examples/codex/iterating-development-workflows-with-codex) | Uso de instrucciones `AGENTS.md` y contexto de proyecto como parte del flujo Codex; separa guía necesaria de convenciones recomendadas. |
-| [OpenAI Cookbook: Using Goals in Codex](https://developers.openai.com/cookbook/examples/codex/using_goals_in_codex) | Alcance del Goal al hilo, condiciones de continuación y finalización basada en evidencia. |
-| [Du et al., Memory for Autonomous LLM Agents](https://arxiv.org/abs/2603.07670) | Revisión de memoria persistente, recuperación y consolidación; un área de investigación con diseños distintos, no una función universal del modelo. |
+| [OpenAI Cookbook: Codex Prompting Guide](https://developers.openai.com/cookbook/examples/gpt-5/codex_prompting_guide) | Descubrimiento de los `AGENTS.md` aplicables en Codex CLI y representación documentada como mensajes anteriores al prompt del usuario. |
+| [Claude Code: How Claude Code works](https://code.claude.com/docs/en/how-claude-code-works) | `CLAUDE.md` como contexto de proyecto, carga al iniciar y alternativa mediante `AGENTS.md`. |
+| [Ollama: Generate a chat message](https://docs.ollama.com/api/chat) | La API de chat recibe una lista de mensajes con rol y contenido; el cliente construye el historial que envía. |
 
 ### 4.2. Skills: procedimientos reutilizables
 
@@ -902,7 +903,7 @@ Las skills empaquetan procedimientos y recursos; progressive disclosure describe
 
 | Contenido | Relación |
 |---|---|
-| [Instrucciones persistentes](#41-instrucciones-persistentes-y-contexto-de-proyecto) | Compara reglas generales de proyecto con procedimientos especializados. |
+| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Compara reglas generales de proyecto con procedimientos especializados. |
 | [MCP](#52-mcp-clientes-servidores-y-capacidades) | Conecta capacidades externas que una skill puede enseñar a combinar. |
 
 #### 📚 Fuentes
