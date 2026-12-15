@@ -518,7 +518,7 @@ El agente ofrece dos herramientas optativas: `--enable-rag` registra `buscar_cor
 
 La recuperación local lee cuatro documentos ficticios, los divide por párrafos y puntúa coincidencias con **TF-IDF léxico**. La búsqueda devuelve dos fragmentos candidatos con identificador y fuente. No es una búsqueda vectorial: aunque se han explicado los embeddings arriba, el único modelo instalado aquí (`qwen3.5:9b`) respondió HTTP 501 a `POST /api/embed`; no se descargó otro modelo. La demo usa TF-IDF para enseñar el ciclo RAG de extremo a extremo sin atribuir embeddings inexistentes. La [documentación de embeddings de Ollama](https://docs.ollama.com/capabilities/embeddings) y su [endpoint `/api/embed`](https://docs.ollama.com/api/embed) describen la alternativa vectorial y los modelos compatibles.
 
-La búsqueda web usa la biblioteca [`ddgs`](https://github.com/troe/ddgs-python) como metabúsqueda, sin clave de API configurada. Evita integrar un servicio con plan de API de pago, pero no garantiza disponibilidad ilimitada: los motores pueden imponer límites, cambiar resultados o bloquear consultas. La consulta autorizada se comparte con el proveedor externo. No se envían a la búsqueda documentos del corpus ni datos personales. Antes de usar una respuesta, abre y contrasta su URL.
+La búsqueda web usa la biblioteca [`ddgs`](https://github.com/trose/ddgs-python) como metabúsqueda, sin clave de API configurada. Evita integrar un servicio con plan de API de pago, pero no garantiza disponibilidad ilimitada: los motores pueden imponer límites, cambiar resultados o bloquear consultas. La consulta autorizada se comparte con el proveedor externo. No se envían a la búsqueda documentos del corpus ni datos personales. Antes de usar una respuesta, abre y contrasta su URL.
 
 #### Código, ejecución y comparación
 
@@ -594,7 +594,7 @@ RAG prepara evidencia externa para una petición: recupera fragmentos y los inco
 | [Hugging Face: RAG](https://huggingface.co/docs/transformers/model_doc/rag) | Recuperación de pasajes y condicionamiento de la generación con esos pasajes. |
 | [Hugging Face: documentos en plantillas de chat](https://huggingface.co/docs/transformers/main/chat_template_tools_and_documents) | Pasar documentos recuperados al formato de entrada del modelo. |
 | [Ollama: embeddings](https://docs.ollama.com/capabilities/embeddings) y [API `/api/embed`](https://docs.ollama.com/api/embed) | Crear embeddings e invocar el endpoint de Ollama. |
-| [DDGS: repositorio y documentación](https://github.com/troe/ddgs-python) | API Python de metabúsqueda usada por la herramienta web; los motores dependen de disponibilidad externa. |
+| [DDGS: repositorio y documentación](https://github.com/trose/ddgs-python) | API Python de metabúsqueda usada por la herramienta web; los motores dependen de disponibilidad externa. |
 | [Google Cloud: RAG overview](https://cloud.google.com/use-cases/retrieval-augmented-generation) | Recuperación desde datos externos e incorporación al texto generado. |
 
 ### 3.6. RAG avanzado: consultas, índices y recuperación en varias etapas
