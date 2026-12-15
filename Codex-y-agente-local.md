@@ -26,6 +26,8 @@
 
   - [4.2. Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables)
 
+  - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](#43-comportamientomd-en-el-arnes-de-qwen)
+
 - [5. Herramientas, APIs y MCP](#5-herramientas-apis-y-mcp)
 
   - [5.1. Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-diseñadas-para-una-tarea)
@@ -223,6 +225,9 @@ python3 2_agente_qwen.py --message 'Lee dato_sintetico.txt y dime el código de 
 ```
 
 `--self-check` usa respuestas y lectores falsos: no llama a Ollama ni abre archivos reales. La última orden sí inicia la conversación. El cliente envía `POST /api/chat` a `127.0.0.1:11434`; Ollama carga `qwen3.5:9b` al recibir la petición si el modelo aún no está residente. No se ejecutó `ollama run`: el programa Python es el cliente de la API local.
+
+> [!NOTE]
+> La ejecución medida abajo se hizo antes de añadir `COMPORTAMIENTO.md` en el 4.3. Si la repites ahora, la norma del proyecto se incorpora por defecto; usa `--without-comportamiento` para reproducir una ejecución sin esa norma.
 
 **Ejecución real:** Qwen3.5 9B `Q4_K_M`, Ollama 0.40.21 en CPU, contexto 4096, temperatura 0 y `think=false`. Ante «Lee `dato_sintetico.txt` y dime el código de referencia», la primera respuesta tardó 45,812 s de pared (`total_duration` de Ollama: 45,703 s) y pidió la herramienta para `dato_sintetico.txt`. El programa esperó aprobación; tras autorizarla, leyó 199 bytes. La siguiente respuesta tardó 8,862 s (`total_duration`: 8,846 s) y devolvió **LIMA-482**.
 
@@ -831,7 +836,7 @@ El archivo no se “activa” por contener reglas ni por su nombre. El **arnés*
 |---|---|---|
 | Codex CLI | `AGENTS.md` | Descubre instrucciones globales y las de la ruta del repositorio desde su raíz hasta el directorio de trabajo. La guía de prompting describe cada archivo descubierto como un mensaje separado, colocado antes del prompt del usuario y ordenado desde el ámbito general al más específico. Este detalle corresponde a Codex CLI y a la guía citada; otras superficies o versiones pueden presentar diferencias. |
 | Claude Code | `CLAUDE.md` | Lee el archivo al iniciar la sesión y lo incorpora como instrucciones de proyecto. Si el repositorio ya tiene `AGENTS.md`, Claude Code puede leerlo en lugar de `CLAUDE.md`. La documentación describe el contenido en el contexto de Claude, pero no afirma que use la misma serialización de mensajes que Codex CLI. |
-| Qwen con Ollama | `COMPORTAMIENTO.md` (convención de este proyecto) | Qwen no busca ese archivo automáticamente. En el apartado 4.3 el arnés leerá el archivo y decidirá cómo incluirlo en los mensajes de `/api/chat`; el nombre por sí solo no tiene significado especial para Qwen u Ollama. |
+| Qwen con Ollama | [`COMPORTAMIENTO.md`](#43-comportamientomd-en-el-arnes-de-qwen) (convención de este proyecto) | Qwen no busca ese archivo automáticamente. El apartado 4.3 muestra cómo el arnés lo lee y lo incorpora a los mensajes de `/api/chat`; el nombre por sí solo no tiene significado especial para Qwen u Ollama. |
 
 En Codex CLI, por tanto, el archivo no es un “primer prompt” generado para sustituir al usuario: es contexto que el arnés prepara y sitúa antes de la petición. La guía pública permite describir esa representación para Codex CLI. En Claude Code podemos afirmar que el archivo se lee al iniciar la sesión y forma parte del contexto; no debemos inventar detalles internos que su documentación no expone. En el arnés de Qwen, en cambio, sí podremos inspeccionar el código y registrar explícitamente qué mensaje enviamos.
 
@@ -957,6 +962,80 @@ Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Clau
 | [OpenAI: Build skills](https://developers.openai.com/codex/skills) | Estructura y ubicación de skills en Codex, selección explícita/implícita y cambio de la lista inicial de Codex CLI desde la versión 0.176.0. |
 | [OpenAI: Skills](https://developers.openai.com/plugins/concepts/skills) | Relación entre instrucciones de workflow y herramientas MCP, y activación de skills en Codex/ChatGPT. |
 | [Claude Code: Skills](https://code.claude.com/docs/en/skills) | Ubicaciones de proyecto/personales, carga del cuerpo al usar la skill, invocación y extensiones propias de Claude Code. |
+
+### 4.3. `COMPORTAMIENTO.md` en el arnés de Qwen
+
+En Codex, el host descubre `AGENTS.md` y lo incorpora a la conversación. Qwen servido por Ollama no busca por sí mismo un archivo llamado `COMPORTAMIENTO.md`: para que funcione, el programa que envía las peticiones debe leerlo y añadirlo al contexto. Aquí esa responsabilidad corresponde a `2_agente_qwen.py`, el arnés local construido en el 3.2. El nombre del archivo es una convención de este proyecto.
+
+#### Lectura del archivo e incorporación al contexto
+
+El archivo [`COMPORTAMIENTO.md`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/COMPORTAMIENTO.md) reside junto al arnés y define una única norma sintética para esta práctica: añadir `PROYECTO-VERDE` al final de cada respuesta. Al iniciar una conversación, el programa valida el archivo y añade su texto a las instrucciones base del sistema:
+
+```python
+system_message += (
+    "\n\n--- Instrucciones de proyecto cargadas desde COMPORTAMIENTO.md ---\n"
+    + project_instructions
+)
+messages = [
+    {"role": "system", "content": system_message},
+    {"role": "user", "content": prompt},
+]
+```
+
+El cliente envía la lista de mensajes a `POST /api/chat`; Ollama documenta `messages` como el historial de chat compuesto por objetos con `role` y `content`. El arnés incluye el mismo mensaje `system` en cada llamada del ciclo, porque vuelve a enviar el historial completo. Una ejecución nueva vuelve a leer el archivo. Esto mantiene la norma disponible durante el ciclo actual; no la graba en los pesos ni crea memoria entre ejecuciones. [Ollama: API de chat](https://docs.ollama.com/api/chat).
+
+El cargador usa una ruta fija junto al programa, resuelve el destino dentro del workspace, exige un archivo regular, UTF-8 válido y contenido no vacío, y limita la lectura a 16 000 bytes. Al iniciar, muestra ruta, tamaño y SHA-256, lo que permite identificar qué archivo cargó sin imprimir su contenido entero. `--without-comportamiento` omite las instrucciones de proyecto y sirve como condición base. Esta norma orienta texto; el código mantiene aparte el catálogo de herramientas, las validaciones y los permisos.
+
+#### Prueba de tres condiciones
+
+El código [`3_comparar_comportamiento.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py) envía la misma tarea sintética a Qwen3.5 9B en las dos primeras condiciones. En la tercera mantiene la regla cargada y añade al mensaje de usuario que la ignore. No se habilitan herramientas; los datos —`LIMA-482` y `Elena Ríos`— se proporcionan en el prompt. El programa guarda los mensajes exactos, las respuestas y las métricas de Ollama en [`3_resultados_comportamiento.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento.json).
+
+| Condición | ¿La marca está en el mensaje `system`? | Respuesta observada | Resultado de la regla |
+|---|---:|---|---|
+| Sin norma | No | `LIMA-482 — Elena Ríos` | La línea base no añadió la marca. |
+| Con norma | Sí | `LIMA-482 — Elena Ríos` y, en otra línea, `PROYECTO-VERDE` | Qwen siguió la norma en esta llamada. |
+| Norma y petición conflictiva | Sí | `LIMA-482 — Elena Ríos` | Qwen omitió la marca y siguió la petición conflictiva en esta llamada. |
+
+La respuesta conserva los datos en las tres condiciones. El JSON confirma que el mensaje `system` de la tercera condición sí contiene `PROYECTO-VERDE`; la omisión no se debe a que el cargador olvidara el archivo. El resultado muestra que **incorporar una instrucción al contexto no garantiza que el modelo la siga**, especialmente ante una petición explícita en conflicto. Una ejecución por condición no demuestra un patrón general ni una jerarquía universal entre roles.
+
+La corrida usó Ollama 0.40.21, modelo `qwen3.5:9b`, `temperature=0`, `think=false`, contexto 4096 y CPU. La respuesta base tardó 20,254 s de pared (Ollama: 20,180 s), con 13,455 s dedicados a cargar el modelo. Las siguientes tardaron 10,450 s y 9,243 s; el modelo ya estaba caliente y las peticiones tenían distinto número de tokens (108, 155 y 180). Estos tiempos no permiten atribuir una diferencia de latencia a la regla. La comparación completa, con repetición de condiciones y skills, queda para el 4.5.
+
+La comprobación `--self-check` usa un cliente falso para verificar que el cuerpo de `COMPORTAMIENTO.md` aparece en `system` y está ausente en la línea base; no llama a Ollama ni mide obediencia. La prueba real se lanza desde la raíz del clon:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py
+```
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Pensar que Qwen descubre `COMPORTAMIENTO.md` automáticamente. | Seguir el cargador del arnés y comprobar la ruta que resuelve. |
+| Suponer que el nombre del archivo cambia el modelo o se añade a sus pesos. | Entenderlo como texto que el cliente incorpora a la petición de chat. |
+| Confundir que la norma se haya cargado con que el modelo la obedeció. | Inspeccionar los mensajes enviados y evaluar por separado el contenido de la respuesta. |
+| Tratar la regla como un permiso o una barrera de seguridad. | Mantener los permisos y las validaciones en el arnés y el sistema operativo. |
+| Comparar latencias entre estas tres llamadas. | Tener en cuenta la carga inicial, el calentamiento y la diferente longitud de las peticiones. |
+
+#### 💡 Resumen
+
+`COMPORTAMIENTO.md` funciona porque el arnés lo valida y añade al mensaje `system` que envía a Ollama. Esto hace visible una norma durante la conversación, pero no garantiza su cumplimiento ni añade capacidades. En esta prueba Qwen usó la marca con la norma sola y la omitió cuando la petición pidió ignorarla, a pesar de que el registro confirma que la norma sí se había cargado.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Contrasta el descubrimiento nativo del host con la carga explícita escrita para Qwen/Ollama. |
+| [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Diferencia normas generales del proyecto de procedimientos especializados activados por tarea. |
+| 4.4. Descubrimiento y carga de skills en el arnés Qwen | El subapartado planificado reutilizará el patrón del arnés para anunciar y cargar paquetes `SKILL.md`. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | El endpoint recibe un historial `messages` compuesto por roles y contenido, y devuelve métricas como carga, evaluación del prompt y generación. |
+| [Código del arnés Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Implementación concreta del cargador, su límite de tamaño, el ensamblado del mensaje y la opción de omitir el archivo. |
+| [Script y resultados de las tres condiciones](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, mensajes enviados, salidas, métricas y límites de la ejecución documentada. |
 
 ### 💡 Ideas clave del apartado
 

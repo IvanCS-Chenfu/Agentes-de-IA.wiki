@@ -73,6 +73,8 @@ El modelo de trabajo se eligió en 1.3: Qwen3.5 9B con Ollama, probado en el equ
 
   - [4.2. Skills: procedimientos reutilizables](Codex-y-agente-local#42-skills-procedimientos-reutilizables)
 
+  - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](Codex-y-agente-local#43-comportamientomd-en-el-arnes-de-qwen)
+
 - [5. Herramientas, APIs y MCP](Codex-y-agente-local#5-herramientas-apis-y-mcp)
 
   - [5.1. Herramientas y APIs diseñadas para una tarea](Codex-y-agente-local#51-herramientas-y-apis-diseñadas-para-una-tarea)
