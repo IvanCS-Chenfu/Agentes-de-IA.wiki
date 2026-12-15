@@ -516,7 +516,7 @@ El agente ofrece dos herramientas optativas: `--enable-rag` registra `buscar_cor
 
 ![Diagrama de las rutas separadas de RAG local y búsqueda web](figuras/uso-de-ia-y-agentes/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/5_RAG_y_busqueda_web.svg)
 
-La recuperación local lee cuatro documentos ficticios, los divide por párrafos y puntúa coincidencias con **TF-IDF léxico**. La búsqueda devuelve dos fragmentos candidatos con identificador y fuente. No es una búsqueda vectorial: aunque se han explicado los embeddings arriba, el único modelo instalado aquí (`qwen3.5:9b`) respondió HTTP 501 a `POST /api/embed`; no se descargó otro modelo. La demo usa TF-IDF para enseñar el ciclo RAG de extremo a extremo sin atribuir embeddings inexistentes. La [documentación de embeddings de Ollama](https://docs.ollama.com/capabilities/embeddings) y su [endpoint `/api/embed`](https://docs.ollama.com/api/embed) describen la alternativa vectorial y los modelos compatibles.
+La recuperación local lee cuatro documentos ficticios, los divide por párrafos y puntúa coincidencias con **TF-IDF léxico**. La búsqueda devuelve dos fragmentos candidatos con identificador y fuente. No es una búsqueda vectorial. En la prueba inicial, `qwen3.5:9b` respondió HTTP 501 a `POST /api/embed`; ese resultado corresponde a esa combinación y no demuestra incompatibilidad de la API ni de otros modelos. El 3.5 conserva TF-IDF para enseñar el ciclo básico; el 3.6 descarga y prueba `embeddinggemma:300m` para comparar embeddings. La [documentación de embeddings de Ollama](https://docs.ollama.com/capabilities/embeddings) y su [endpoint `/api/embed`](https://docs.ollama.com/api/embed) describen la API y su uso.
 
 La búsqueda web usa la biblioteca [`ddgs`](https://github.com/trose/ddgs-python) como metabúsqueda, sin clave de API configurada. Evita integrar un servicio con plan de API de pago, pero no garantiza disponibilidad ilimitada: los motores pueden imponer límites, cambiar resultados o bloquear consultas. La consulta autorizada se comparte con el proveedor externo. No se envían a la búsqueda documentos del corpus ni datos personales. Antes de usar una respuesta, abre y contrasta su URL.
 
@@ -630,13 +630,13 @@ RAG prepara evidencia externa para una petición: recupera fragmentos y los inco
 
 ### 3.6. RAG avanzado: consultas, índices y recuperación en varias etapas
 
-Una búsqueda vectorial que convierte la pregunta en un embedding y devuelve los vecinos más cercanos es una buena primera versión, pero puede fallar con nombres, códigos exactos, sinónimos, preguntas compuestas o colecciones grandes. En sistemas reales se combinan métodos de recuperación y se mide qué evidencia se pierde en cada etapa.
+El 3.5 mostró el ciclo RAG básico con TF-IDF y lo distinguió de la búsqueda web. Este 3.6 examina cómo mejorar y evaluar la selección de fragmentos: cómo elegir candidatos, ordenarlos, limitar el contexto y mantener permisos y procedencia. Una búsqueda vectorial puede acercar paráfrasis, pero todavía puede fallar con códigos exactos o preguntas compuestas. No hay un método que gane en todos los corpus: se fija un conjunto de preguntas con sus fuentes esperadas y se mide cada etapa.
 
 #### Recuperar candidatos y ordenarlos
 
 - **Búsqueda léxica** compara términos y puede encontrar identificadores o frases literales que la similitud vectorial pase por alto.
 - **Búsqueda densa/vectorial** puede acercar paráfrasis y conceptos aunque no compartan las mismas palabras.
-- **Búsqueda híbrida** combina rankings o puntuaciones de ambos métodos. La escala de sus puntuaciones puede diferir; la fusión de rankings, por ejemplo reciprocal rank fusion, evita sumar puntuaciones crudas incompatibles.
+- **Búsqueda híbrida** combina rankings o puntuaciones de ambos métodos. La escala de sus puntuaciones puede diferir; Reciprocal Rank Fusion evita sumar valores crudos incompatibles y puntúa `RRF(d) = Σ 1 / (k + rango(d))` sobre las listas, con `k=60` en esta práctica. El rango empieza en 1. La puntuación solo refleja la posición en los rankings, no la verdad del documento.
 - **Reranking** recibe una lista candidata y reevalúa pares consulta-documento con un modelo más costoso; reduce el conjunto antes de colocarlo en el prompt.
 - **MMR** (*maximal marginal relevance*) puede reducir redundancia favoreciendo resultados pertinentes pero distintos.
 
@@ -657,26 +657,102 @@ Los filtros por usuario, fecha, organización y permisos deben restringir candid
 | Reranking/contexto | ¿Los primeros fragmentos son pertinentes, diversos y caben? | nDCG, redundancia, tokens, latencia. |
 | Respuesta | ¿La afirmación está apoyada por la fuente citada? | Exactitud, fidelidad, citas válidas y abstención cuando falta evidencia. |
 
-> TODO — Código principal: ejecutar un conjunto fijo de preguntas frente a búsqueda vectorial, híbrida y búsqueda con reranking; guardar candidatos, ranking, latencia y métricas de recuperación con datos sintéticos.
->
-> TODO — Recurso visual principal: mostrar query rewriting opcional, ramas léxica/vectorial, fusión, filtrado de permisos, reranking y contexto; incluir las métricas de cada frontera.
->
-> TODO — Ejercicio principal: comparar un índice exacto pequeño y una opción ANN disponible; variar la configuración y observar el compromiso entre recall, memoria y latencia.
+#### Prueba reproducible con Qwen y Ollama
+
+![Flujo de recuperación avanzada con ramas léxica y vectorial, filtros, fusión, reranking y evaluación](figuras/uso-de-ia-y-agentes/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/6_RAG_avanzado.svg)
+
+Para superar la limitación observada en 3.5, donde `qwen3.5:9b` respondió HTTP 501 al endpoint `/api/embed`, descargué [`embeddinggemma:300m`](https://ollama.com/library/embeddinggemma), un modelo de embeddings separado. El 501 describe esa llamada con Qwen y Ollama 0.40.21; no demuestra que el endpoint de Ollama ni otros modelos sean incompatibles. Ollama recomienda usar el mismo modelo para los vectores del corpus y de las preguntas; el script cumple ese requisito. Para EmbeddingGemma usa el prefijo `task: search result | query: ...` en consultas y `title: ... | text: ...` en documentos, como indica su tarjeta de modelo.
+
+El programa [`6_evaluar_rag_avanzado.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/6_evaluar_rag_avanzado.py) genera 512 distractores deterministas y combina 11 documentos base. Antes de indexar filtra el documento reservado para el rol `viewer`, dejando **522 documentos públicos**. Siete consultas etiquetadas cubren código exacto, paráfrasis, versión vigente, pregunta que requiere dos fuentes, control de acceso y dato ausente. Se comparan TF-IDF, vector exacto, HNSW, fusión RRF y RRF reordenado por Qwen. La prueba es sintética y de una sola ejecución: muestra cómo medir cada decisión, no proclama un ganador general.
+
+Desde la raíz de un clon del repositorio, prepara el almacén local y deja Ollama activo en una terminal:
+
+```bash
+export OLLAMA_MODELS="$(pwd)/modelos/almacen"
+ollama pull embeddinggemma:300m
+ollama pull qwen3.5:9b
+ollama serve
+```
+
+En otra terminal, desde la carpeta del ejercicio:
+
+```bash
+cd uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés
+python3 -m venv /tmp/agentes-rag36-venv
+/tmp/agentes-rag36-venv/bin/python -m pip install -r 6_requirements.txt
+/tmp/agentes-rag36-venv/bin/python 6_evaluar_rag_avanzado.py --self-check
+/tmp/agentes-rag36-venv/bin/python 6_evaluar_rag_avanzado.py
+```
+
+El programa pide permiso para leer los dos JSON sintéticos, enviar a Qwen los candidatos públicos del reranking y guardar el resultado. La primera llamada a Ollama puede descargar/cargar pesos si no están disponibles en el almacén; `modelos/almacen/` no se publica en Git. La API local debe estar activa en `127.0.0.1:11434`.
+
+#### Resultados de recuperación
+
+Los vectores de documentos tuvieron 768 dimensiones. EmbeddingGemma procesó los 522 fragmentos en **43,741 s de pared** y los siete vectores de consulta en **0,318 s**. Estas cifras corresponden a esta máquina, lote y estado del modelo; el script no separó de forma fiable la carga del modelo del trabajo de embeddings, así que no deben leerse como latencia pura del índice. Las búsquedas y el reranking se midieron aparte.
+
+| Método | Recall@1 | Recall@3 | Recall@5 | MRR |
+|---|---:|---:|---:|---:|
+| TF-IDF léxico | 0,70 | 0,90 | 0,90 | 0,90 |
+| Vector exacto | 0,80 | 1,00 | 1,00 | 1,00 |
+| HNSW | 0,80 | 1,00 | 1,00 | 1,00 |
+| Híbrido RRF | 0,80 | 1,00 | 1,00 | 1,00 |
+| Híbrido + reranking Qwen | 0,80 | 1,00 | 1,00 | 1,00 |
+
+Las métricas promedian las cinco consultas contestables; las dos preguntas sin respuesta conocida no cuentan en recall/MRR. Recall@k mide la fracción de documentos de referencia encontrados entre los primeros `k`, y MRR la posición del primer documento correcto. El `recall@1` no llega a 1 porque dos consultas necesitan dos fuentes y el top‑1 solo puede contener una. TF-IDF quedó corto en la consulta sobre el equipo ST-18 y sus pasos de apagado: su top‑3 encontró la identificación del módulo, pero no el documento con la secuencia de parada. Los métodos vectorial e híbrido recuperaron ambas fuentes, y Qwen produjo una respuesta que incluyó los cuatro datos requeridos (Delta-4, STOP, indicador ámbar y aislamiento de alimentación). Con TF-IDF la respuesta mencionó Delta-4, pero dijo que el contexto no especificaba cómo apagarlo. Esta es evidencia del valor de traer el segundo fragmento para **esta consulta**, no una comparación estadística.
+
+| Consulta sintética | Resultado por recuperación | Qué enseña esta fila |
+|---|---|---|
+| Código nominal AP-440 | Todos colocaron `doc-ap440-par` en primer lugar. | La coincidencia literal ya era sencilla para TF-IDF. |
+| Paráfrasis sobre pérdida de conectividad | Todos colocaron `doc-failover` primero. | En este ejemplo léxico y vectorial acertaron. |
+| Revisión vigente PC-17 | Todos colocaron `doc-pc17-v3` primero. | Tener un identificador de versión en el texto ayudó a los métodos. |
+| Identificación y parada de ST-18 | TF-IDF no recuperó `doc-st18-parada` en el top‑5; vector exacto e híbrido hallaron las dos fuentes. Qwen reranker movió `doc-st18-parada` al primer puesto. | El fallo visible fue recuperar solo parte de la evidencia compuesta. |
+| Código restringido | `doc-calibracion-secreto` se excluyó del índice; ninguna lista lo expuso. | El ACL se aplicó antes de invocar el modelo. |
+| Fabricante sin evidencia | Los métodos encontraron documentos parecidos, pero ninguno contenía una respuesta marcada como correcta; no se generó una respuesta para esta pregunta. | La similitud alta no prueba que exista respuesta. La abstención del generador se comprobó en la consulta de acceso denegado anterior. |
+| Código de alarma tras caída del enlace | Todos recuperaron `doc-failover` y `doc-alarmas` en el top‑5. | La cobertura de las dos fuentes pudo evaluarse directamente. |
+
+HNSW coincidió en **7/7 consultas** con el top‑5 de búsqueda vectorial exacta (`overlap@5=1,0`). Se usaron `space=cosine`, `M=16`, `ef_construction=100`, `ef_search=64`, semilla 42 y un hilo. Construyó el índice en 0,059 s y buscó en promedio en 0,000139 s; el archivo serializado ocupó 1 681 432 bytes, más que la matriz vectorial exacta (1 603 584 bytes). La búsqueda exacta por producto vectorial tardó 0,000711 s de media (rango observado: 0,000432–0,002210 s). En 522 documentos el índice aproximado no mostró una ventaja práctica de espacio ni una mejora de calidad frente a la búsqueda exacta. La coincidencia con exactitud solo indica que este HNSW reprodujo ese ranking en esta muestra; exactitud tampoco equivale a relevancia semántica perfecta.
+
+RRF y RRF seguido de reranking tuvieron las mismas métricas agregadas. Qwen cambió el orden de algunos candidatos —en la consulta ST-18 subió el documento de parada—, pero aquí eso no elevó recall ni MRR y la respuesta final fue equivalente a la de la recuperación vectorial. El reranking tomó **286,520 s** para ordenar en una llamada las listas de siete consultas; en esta ejecución local, ese coste fue muy superior al de recuperación. Es un ejemplo de por qué hay que medir el paso extra y no asumir que más etapas mejoran el sistema.
+
+| Tiempo o control | Resultado observado | Cómo interpretarlo |
+|---|---:|---|
+| Embeddings de documentos | 43,741 s | 522 textos enviados por lotes; separado de la búsqueda por consulta. |
+| Embeddings de siete preguntas | 0,318 s | Trabajo del endpoint `/api/embed` en esta ejecución. |
+| Búsqueda léxica | ~0,010 s por pregunta | TF-IDF sobre 522 documentos. |
+| Producto vectorial exhaustivo | 0,000711 s de media (rango: 0,000432–0,002210) | Referencia simple en este corpus pequeño; una pasada y tiempos muy cortos. |
+| Consulta HNSW | 0,000139 s de media | Media de una pasada; el valor submilisegundo es sensible a temporización del equipo. |
+| Reranking Qwen de siete listas | 286,520 s | Incluye 16,488 s de carga; `prompt_eval_count=2986`, `eval_count=401`. |
+| Generación con contexto | 26,134–31,547 s por llamada | Se probaron tres condiciones; no confundir con el tiempo de recuperación. |
+| Control de abstención ACL | 27,809 s | Una llamada; Qwen indicó que no podía determinar el dato restringido. |
+
+En el control de permisos, el documento con el código reservado se excluyó **antes** de indexar: no apareció en ningún ranking ni se envió a Qwen. Ante la pregunta sobre ese código restringido, el modelo se abstuvo usando solo documentos públicos. Es una comprobación sintética útil, no una auditoría de seguridad completa.
+
+El detalle por método, IDs recuperados, puntuaciones, respuestas, citas, tiempos y configuración está en [`6_resultados_rag_avanzado.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/6_resultados_rag_avanzado.json); el corpus y las preguntas están en [`6_corpus_rag.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/6_corpus_rag.json) y [`6_consultas_rag.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/6_consultas_rag.json).
+
+#### Qué mide y qué no demuestra esta prueba
+
+- Corpus artificial: 11 documentos base y 512 distractores generados con semilla fija. No representa documentos, idiomas, errores de extracción ni escala de producción.
+- Siete consultas, cinco contestables; una pasada y un embedding model no constituyen un benchmark. El aumento de recall no se generaliza automáticamente a otro corpus.
+- Los tiempos dependen del equipo, de si Qwen o EmbeddingGemma estaban ya cargados, del calentamiento, del runtime y del sistema operativo. Las llamadas pequeñas de búsqueda tienen muy poca duración y no bastan para afirmar aceleraciones estables.
+- Qwen actúa como reranker generativo instruido, no como cross-encoder entrenado específicamente para ranking. Su tiempo local no representa una API remota ni todos los rerankers.
+- La evaluación de la respuesta ST-18 usa una rúbrica manual de cuatro términos y una pregunta. No mide toda la factualidad ni valida automáticamente todas las citas.
+- La prueba implementa TF-IDF, embeddings, coseno/vector exacto, HNSW, RRF y una llamada de reranking. No implementa MMR, rewriting, jerarquía, multi-hop, GraphRAG ni recuperación de imágenes/audio/vídeo; las opciones se explican para escogerlas si una evaluación futura las necesita.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Añadir un reranker sin medir la recuperación inicial. | Guardar candidatos antes/después y cuantificar ganancia y latencia. |
+| Añadir un reranker sin medir la recuperación inicial. | Guardar candidatos antes/después y cuantificar ganancia y latencia; si el pool no contiene la fuente, el reranker no puede recuperarla. |
 | Combinar directamente puntuaciones vectoriales y léxicas de escalas distintas. | Normalizar o fusionar rankings con un método documentado y medirlo. |
 | Usar un índice ANN y asumir que siempre encontrará el vecino exacto. | Compararlo con una búsqueda exacta de referencia en un corpus de evaluación. |
 | Aplicar ACL después de entregar candidatos al modelo. | Filtrar en la frontera de recuperación y probar usuarios con permisos distintos. |
-| Adoptar GraphRAG o múltiples consultas solo por complejidad. | Exigir preguntas que necesiten relaciones/múltiples búsquedas y comparar costo-beneficio. |
+| Adoptar GraphRAG o múltiples consultas solo por complejidad. | Exigir preguntas que necesiten relaciones/múltiples búsquedas y comparar coste-beneficio. |
 | Puntuar solo la respuesta generada. | Evaluar extracción, retrieval, ranking, citas y respuesta por separado. |
+| Tomar la prueba sintética como benchmark general. | Interpretar estos valores solo para las siete consultas y el corpus de esta ejecución. |
 
 #### 💡 Resumen
 
-RAG avanzado mejora cada etapa con índices aproximados, búsqueda híbrida, reformulación, fusión, filtros, reranking o recuperación de varias etapas. Cada mejora añade costo y nuevos modos de fallo; debe justificarse con un conjunto de preguntas y métricas separadas para recuperación y respuesta.
+En esta prueba, el vector exacto y los métodos híbridos recuperaron las fuentes necesarias para la pregunta compuesta que TF-IDF no pudo contestar por completo; el reranking no mejoró las métricas agregadas y fue muy costoso en CPU. HNSW coincidió con el exacto, pero el corpus fue pequeño para justificar su memoria extra. RAG avanzado no tiene un ganador universal: hay que medir embeddings, recuperación, ranking, filtros y respuesta por separado con preguntas etiquetadas.
 
 #### 🔗 Contenido relacionado
 
@@ -691,10 +767,12 @@ RAG avanzado mejora cada etapa con índices aproximados, búsqueda híbrida, ref
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [LlamaIndex: estrategias avanzadas de retrieval](https://developers.llamaindex.ai/python/framework/optimizing/advanced_retrieval/advanced_retrieval/) | Reranking y transformaciones de consulta como técnicas avanzadas de recuperación. |
-| [LlamaIndex: estrategias básicas](https://developers.llamaindex.ai/python/framework/optimizing/basic_strategies/basic_strategies/) | Hybrid search y reranking con sus funciones en una arquitectura RAG. |
-| [FAISS: guía para elegir índice](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index) | Intercambios de memoria, velocidad y exactitud entre familias de índices. |
-| [FAISS: FAQ](https://github.com/facebookresearch/faiss/wiki/FAQ) | HNSW/IVF exploran subconjuntos y ofrecen controles con tradeoffs de velocidad y precisión. |
+| [Ollama: embeddings](https://docs.ollama.com/capabilities/embeddings) y [API `POST /api/embed`](https://docs.ollama.com/api/embed) | Llamada de embeddings por texto o lotes, dimensiones, `load_duration`, vectores normalizados y uso del mismo modelo para indexar y consultar. |
+| [Ollama Library: EmbeddingGemma](https://ollama.com/library/embeddinggemma) | Modelo de embeddings local de 300 millones de parámetros y alcance multilingüe declarado. |
+| [Google: tarjeta de EmbeddingGemma](https://huggingface.co/google/embeddinggemma-300m/blob/main/README.md#prompt-instructions) | Prefijos específicos para las consultas de recuperación y documentos con título. |
+| [Cormack, Clarke y Büttcher, “Reciprocal Rank Fusion” (SIGIR 2009)](https://cormack.uwaterloo.ca/cormack/cormacksigir09-rrf.pdf) | Fórmula RRF y constante `k=60` usada en el artículo. |
+| [nmslib/hnswlib](https://github.com/nmslib/hnswlib) y [parámetros HNSW](https://github.com/nmslib/hnswlib/blob/master/ALGO_PARAMS.md) | Distancia coseno, construcción y parámetros `M`, `ef_construction` y `ef` que intercambian calidad, tiempo y espacio. |
+| [FAISS: guía para elegir índice](https://github.com/facebookresearch/faiss/wiki/Guidelines-to-choose-an-index) | Elección del tipo de índice según tamaño, memoria y velocidad. |
 
 ### 💡 Ideas clave del apartado
 
