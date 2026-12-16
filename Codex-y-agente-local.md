@@ -1321,19 +1321,139 @@ El modelo solicita una operación estructurada; el arnés la valida y ejecuta un
 
 ### 5.2. MCP: clientes, servidores y capacidades
 
-MCP (Model Context Protocol) define un protocolo abierto para conectar aplicaciones que usan LLM con fuentes de datos y herramientas. En la especificación 2025-11-25, el host es la aplicación, el cliente es el conector MCP dentro del host y el servidor proporciona capacidades. El protocolo define mensajes JSON-RPC y negociación de capacidades; no define por sí mismo el criterio de respuesta del modelo ni reemplaza los permisos del sistema.
+MCP (*Model Context Protocol*) es un protocolo abierto para que una aplicación con un modelo conecte con servidores que ofrecen datos u operaciones. Define cómo descubrir y solicitar esas capacidades; **no** convierte al modelo en cliente MCP ni da al servidor acceso automático al programa. La aplicación host mantiene el cliente MCP, decide qué servidores conecta y media entre la petición del modelo y la llamada al servidor.
 
-Los servidores pueden exponer **tools**, **resources** y **prompts**. En términos pedagógicos: una tool ofrece una operación que el modelo puede solicitar; un resource ofrece datos que el host decide proporcionar; un prompt es una plantilla reutilizable que el usuario puede escoger. La aplicación decide qué servidores conecta, qué datos comparte y qué acciones permite. Diferentes clientes pueden soportar un conjunto distinto de capacidades o transportes.
+La referencia consultada para esta práctica es la especificación MCP `2026-07-28`. Sus mensajes usan JSON-RPC 2.0 y sus roles son *host*, *client* y *server*. Un servidor puede ofrecer herramientas (*tools*), recursos (*resources*) y plantillas de prompt (*prompts*). Esta versión describe solicitudes autónomas y negociación de capacidades por solicitud; clientes de versiones anteriores pueden seguir utilizando sus revisiones del protocolo.
 
-Construiremos un servidor MCP local de solo lectura para un conjunto ficticio de datos y conectaremos el cliente de nuestro arnés. Compararemos lo que sabe hacer el modelo directo sin conexión, lo que añade el cliente MCP local y lo que se observa en Codex cuando una conexión MCP equivalente está disponible. La documentación de Codex indica conexión a servidores MCP desde CLI o extensión IDE; la configuración efectiva se comprobará durante la práctica.
+#### 🗺️ Grafo del apartado
 
-MCP no hace confiable un servidor. Una herramienta MCP puede acceder a datos o ejecutar código; se revisa el origen, implementación, permisos, transporte y argumentos. La persona debe entender qué comparte con el servidor y qué operación está autorizando.
+```mermaid
+flowchart LR
+    H[Roles: host, client y server] --> C[Descubrimiento y llamada]
+    C --> T[Tools, resources y prompts]
+    T --> Q[Cliente propio para Qwen]
+    T --> X[Conexión de Codex]
+    Q --> R[Resultados y límites]
+    X --> R
+    S[Permisos y validación] --> C
+    click H "#roles-host-client-y-server"
+    click C "#descubrimiento-y-llamada-de-una-herramienta"
+    click T "#tools-resources-y-prompts"
+    click Q "#cliente-mcp-propio-para-qwen"
+    click X "#conectar-el-servidor-a-codex"
+    click R "#prueba-y-resultados"
+    click S "#permisos-y-seguridad"
+```
 
-> TODO — Código principal: crear un servidor MCP local de solo lectura sobre datos sintéticos y añadirlo al arnés propio; inspeccionar descubrimiento, llamada, resultado y validación. Repetir una consulta equivalente en Codex con un servidor de prueba si la versión lo permite.
->
-> TODO — Recurso visual principal: dibujar host, cliente, servidor y los tres tipos de capacidad, mostrando la frontera de datos y permisos.
->
-> TODO — Vídeo principal: el usuario graba cómo se habilita un servidor local de prueba y muestra qué operación se anuncia, solicita y ejecuta en cada entorno.
+#### Roles: host, client y server
+
+| Rol | Qué hace en esta prueba |
+|---|---|
+| **Host** | La aplicación agente que gestiona el turno, el modelo y los controles de usuario. Para la prueba Codex es Codex CLI; para Qwen es nuestro arnés Python. |
+| **Cliente MCP** | Conector dentro del host: abre el transporte, descubre capacidades, envía `tools/call` y devuelve el resultado. En Codex lo aporta el producto; en Qwen lo implementa el arnés con el SDK oficial Python. |
+| **Servidor MCP** | Proceso separado que anuncia capacidades y contiene el código que las realiza. En la prueba es `articulos-sinteticos`, un proceso Python que lee el JSON local. |
+| **Modelo** | Interpreta la petición y, si cuenta con una herramienta apropiada, puede proponer su nombre y argumentos. La solicitud del modelo todavía no ejecuta la función. |
+
+El cliente y el servidor pueden correr en la misma máquina o comunicarse por red. En el caso local usamos el transporte **STDIO**: el host inicia el proceso servidor y ambos intercambian mensajes MCP por la entrada y salida estándar. STDIO es un transporte, no el protocolo entero; MCP también define **Streamable HTTP** para servidores accesibles por HTTP.
+
+#### Descubrimiento y llamada de una herramienta
+
+```mermaid
+sequenceDiagram
+    participant P as Persona
+    participant H as Host y modelo
+    participant C as Cliente MCP
+    participant S as Servidor MCP
+    H->>C: Conectar por STDIO
+    C->>S: tools/list
+    S-->>C: nombre, descripción y esquema de entrada
+    P->>H: ¿Cuántas palabras quedan de ART-104?
+    H->>C: Solicitud de consultar_progreso_articulo(ART-104)
+    C->>C: Comprobar herramienta, argumentos y permiso
+    C->>S: tools/call(consultar_progreso_articulo, ART-104)
+    S->>S: Ejecutar la función Python registrada
+    S-->>C: Registro del artículo; quedan 270 palabras
+    C-->>H: Resultado de la herramienta
+    H-->>P: Quedan 270 palabras
+```
+
+El descubrimiento entrega metadatos: nombre, descripción y un esquema JSON que dice qué argumentos acepta la herramienta. Si el modelo propone una llamada, el cliente puede validarla y autorizarla. Después el cliente MCP manda `tools/call`, el servidor ejecuta la función asociada y responde. El resultado vuelve al modelo por el host para que redacte la respuesta.
+
+Por tanto, el modelo **no ejecuta el programa del servidor ni llama una función Python directamente**. El host contiene un cliente MCP, y ese cliente envía por el protocolo una petición al servidor; el código del servidor ejecuta la operación. Es el mismo patrón general de solicitud y ejecución que en [5.1](#51-herramientas-y-apis-diseñadas-para-una-tarea), pero MCP estandariza el intercambio entre cliente y servidor para que implementaciones diferentes puedan entenderse.
+
+#### Tools, resources y prompts
+
+| Capacidad MCP | Función | Ejemplo posible |
+|---|---|---|
+| **Tool** | Operación que el modelo puede proponer con argumentos definidos. | Consultar el progreso de `ART-104`. |
+| **Resource** | Datos identificados por un URI que el host/cliente lee y decide cómo añadir al contexto. | Leer `articulo://ART-104`. |
+| **Prompt** | Plantilla reutilizable que una interfaz puede ofrecer a la persona para iniciar una tarea. | Plantilla para resumir un artículo. |
+
+Son primitivas distintas; un servidor no necesita ofrecerlas todas. Esta práctica registra una sola **tool**; el catálogo de resources y prompts queda vacío y no se usa en el ejercicio. La spec no obliga a una interfaz concreta para pedir permiso: esa decisión pertenece a la aplicación host. El nombre y el esquema anuncian una operación; no demuestran que sea segura ni que haya sido ejecutada.
+
+#### Permisos y seguridad
+
+MCP no es una frontera de seguridad por sí sola. Una tool puede leer archivos, acceder a servicios o ejecutar código; por eso hay que revisar quién mantiene el servidor, sus dependencias, los datos a los que llega y las operaciones que expone. En el servidor de ejemplo:
+
+- solo existe `consultar_progreso_articulo(articulo_id)`;
+- se valida el formato `ART-123` y se rechazan registros inexistentes;
+- el servidor abre un archivo JSON sintético conocido y solo lo lee;
+- el cliente Qwen exige `--allow-tool` para hacer la llamada;
+- el esquema y la anotación `read_only_hint` describen la operación, pero la anotación es una pista, no un mecanismo que imponga permisos.
+
+La especificación asigna al host la responsabilidad de obtener consentimiento de la persona antes de invocar una tool y mantener su control sobre lo que se comparte y las operaciones que se permiten. Una aplicación puede aplicar una política de aprobación explícita para ciertas categorías, pero las anotaciones del servidor no son prueba de seguridad. El servidor debe validar de nuevo su entrada; no conviene confiar solo en que el modelo produzca argumentos correctos ni en las descripciones del catálogo.
+
+#### Cliente MCP propio para Qwen
+
+Qwen a través de Ollama proporciona *tool calling*, pero en este experimento no incorpora un cliente MCP. Por eso el arnés Python hace de **host y cliente**:
+
+1. Inicia el servidor con el SDK oficial MCP Python 2.3.0 usando STDIO.
+2. Descubre la tool mediante `tools/list` y obtiene su esquema.
+3. Convierte el nombre, la descripción y el esquema al formato `tools` de la API de chat de Ollama. Esto es un adaptador: Ollama recibe una definición de herramienta propia, no mensajes MCP.
+4. Qwen puede devolver una solicitud estructurada. El arnés comprueba el nombre, los argumentos y el permiso explícito.
+5. El cliente SDK realiza `tools/call`; el servidor ejecuta la función y devuelve el registro.
+6. El arnés pasa el resultado a Qwen mediante la API de Ollama para que genere la respuesta final.
+
+El intercambio con el servidor sí es MCP; la comunicación del arnés con el modelo sigue siendo la API de Ollama. Esta separación permite observar claramente qué parte implementa el protocolo y qué parte depende de la integración con cada runtime de modelo. El [servidor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/2_servidor_mcp_articulos.py), el [cliente Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/2_comparar_mcp.py) y sus [dependencias fijadas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/2_requirements.txt) están en el repositorio de materiales.
+
+#### Conectar el servidor a Codex
+
+Codex CLI ya incorpora el host y el cliente MCP. Para conectarlo de forma persistente se puede registrar un servidor STDIO con `codex mcp add` o una tabla `[mcp_servers.<nombre>]` en `config.toml`. Ese registro queda en la configuración personal del usuario. En la prueba evitamos guardarlo: ejecutamos Codex con opciones `-c` de configuración en línea, `--ephemeral`, `--ignore-user-config`, un directorio temporal vacío y sandbox `read-only`; habilitamos únicamente `consultar_progreso_articulo`.
+
+Desde la raíz de `repo/`, con el SDK MCP instalado en Python, la prueba aislada se puede reproducir así:
+
+```bash
+EXERCISE="$PWD/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP"
+CODEX_WORKSPACE="$(mktemp -d)"
+codex exec --ephemeral --ignore-user-config --sandbox read-only \
+  --skip-git-repo-check --json -C "$CODEX_WORKSPACE" \
+  -c 'mcp_servers.articulos.command="python3"' \
+  -c "mcp_servers.articulos.args=[\"$EXERCISE/2_servidor_mcp_articulos.py\", \"--data\", \"$EXERCISE/1_articulos_sinteticos.json\"]" \
+  -c 'mcp_servers.articulos.enabled_tools=["consultar_progreso_articulo"]' \
+  -c 'mcp_servers.articulos.default_tools_approval_mode="writes"' \
+  'Usa la herramienta MCP consultar_progreso_articulo para consultar ART-104 y responde cuántas palabras quedan. No uses otros medios.' \
+  </dev/null
+```
+
+El modo de aprobación `writes` deja pasar la herramienta anunciada como de solo lectura y pediría aprobación para una tool que no tuviera esa marca. La marca es una anotación declarativa; la política y el host hacen cumplir la decisión. El CLI también puede exponer el uso de herramientas en la traza JSONL de `--json`.
+
+#### Prueba y resultados
+
+La pregunta fue la misma en las tres condiciones: **«¿Cuántas palabras quedan por escribir del artículo ART-104?»**. `ART-104` tiene 800 palabras totales, 530 escritas y 270 pendientes.
+
+| Condición | Evidencia observada | Respuesta |
+|---|---|---|
+| Qwen directo, sin MCP ni datos | No emitió llamada a herramienta; confundió `ART-104` con un artículo legal y agotó el máximo de 100 tokens. | No determinó el dato; respuesta truncada. |
+| Qwen con arnés y servidor MCP | Descubrió `consultar_progreso_articulo`, solicitó `{"articulo_id":"ART-104"}`, el cliente hizo una llamada MCP y recibió los campos sintéticos correctos. | 270 palabras. |
+| Codex CLI con el mismo servidor | La traza JSONL registró `mcp_tool_call` a `consultar_progreso_articulo` con `ART-104` y el resultado estructurado con 270 pendientes. | 270 palabras. |
+
+Qwen fue `qwen3.5:9b` en Ollama 0.40.21 sobre CPU, con temperatura 0, contexto 2048 y máximo de 100 tokens. En la conexión del cliente SDK y servidor se acordó el protocolo MCP `2026-07-28`. La sesión Codex fue CLI 0.178.0-alpha.5. Las respuestas, argumentos, resultado de MCP, conteos disponibles y condiciones de aislamiento se guardan en [`2_resultados_mcp.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/2_resultados_mcp.json).
+
+Esta es una prueba funcional de una consulta por condición, no un benchmark. Qwen directo y Qwen con MCP usan el mismo modelo local y la misma pregunta, pero la condición con herramienta añade contexto y una segunda petición al modelo. Codex ejecuta otro producto, modelo y arnés; el resultado confirma que su cliente habló con el servidor, no que ambos modelos sean equivalentes. Los tiempos dependen del runtime/carga y no aíslan el efecto causal de MCP. Una herramienta ayuda a obtener el dato porque conecta el host con una fuente que lo contiene; no hace que el modelo sepa más por sí mismo ni garantiza que responda correctamente en otros casos.
+
+![Flujo de una llamada MCP: host, cliente, servidor y control de permisos](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/2_Ciclo_MCP.svg)
+
+> **Vídeo pendiente:** grabación del usuario mostrando el descubrimiento de la tool en el arnés Qwen, su llamada y resultado, y el mismo servidor conectado a Codex. Debe señalar qué proceso es host/cliente/servidor y en qué punto se controla la autorización.
 
 #### ⚠️ Errores frecuentes
 
@@ -1343,10 +1463,12 @@ MCP no hace confiable un servidor. Una herramienta MCP puede acceder a datos o e
 | Pensar que MCP garantiza confianza o seguridad de un servidor. | Revisar el servidor y sus permisos como código externo. |
 | Tratar tools, resources y prompts como la misma cosa. | Distinguir quién inicia y qué tipo de capacidad ofrece cada primitiva. |
 | Conectar muchos servidores sin observar datos y alcance. | Añadir uno cada vez y revisar la lista de capacidades y permisos. |
+| Decir que Qwen habla MCP porque recibió un esquema de herramienta de Ollama. | Distinguir el cliente MCP del arnés de la API de tool calling del modelo; el arnés adapta el esquema y devuelve el resultado. |
+| Afirmar que una tool se ejecutó cuando el modelo emitió su solicitud. | Comprobar la traza de `tools/call` del cliente y el resultado del servidor. |
 
 #### 💡 Resumen
 
-MCP normaliza una parte de la comunicación con servidores y capacidades externas. El host y sus controles siguen determinando qué se comparte y qué acciones se autorizan.
+MCP normaliza el descubrimiento y la llamada entre un cliente integrado en el host y un servidor. El modelo puede proponer la tool, pero el cliente la solicita y el servidor ejecuta su código; host y servidor conservan responsabilidades de consentimiento y validación.
 
 #### 🔗 Contenido relacionado
 
@@ -1359,9 +1481,12 @@ MCP normaliza una parte de la comunicación con servidores y capacidades externa
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [MCP: especificación 2025-11-25](https://modelcontextprotocol.io/specification/2025-11-25) | Roles host/cliente/servidor, JSON-RPC, tools, resources, prompts y principios de seguridad. |
-| [MCP Python SDK: primeros pasos](https://py.sdk.modelcontextprotocol.io/get-started/first-steps/) | Ejemplo de implementación y diferencia funcional entre tools, resources y prompts. |
-| [OpenAI: Docs MCP](https://developers.openai.com/learn/docs-mcp) | La documentación actual indica cómo añadir servidores MCP a Codex CLI o IDE. |
+| [MCP: especificación 2026-07-28](https://modelcontextprotocol.io/specification/2026-07-28) | Roles host/cliente/servidor, JSON-RPC, capacidades y principios de seguridad. |
+| [MCP: herramientas](https://modelcontextprotocol.io/specification/2026-07-28/server/tools) | Descubrimiento `tools/list`, llamada `tools/call`, esquemas y recomendaciones de interacción segura. |
+| [MCP: resources](https://modelcontextprotocol.io/specification/2026-07-28/server/resources) | Recursos como datos direccionados por URI y lectura iniciada por la aplicación. |
+| [SDK oficial MCP para Python, v2](https://py.sdk.modelcontextprotocol.io/v2/) | Requisitos, transporte STDIO, cliente y servidor en Python. |
+| [SDK Python: cliente MCP](https://py.sdk.modelcontextprotocol.io/v2/client/) y [tools en un servidor](https://py.sdk.modelcontextprotocol.io/v2/servers/tools/) | Métodos de listado/llamada y definición de una herramienta desde función y type hints. |
+| [OpenAI: Model Context Protocol en Codex](https://learn.chatgpt.com/docs/extend/mcp?surface=cli) | Configuración de servidores STDIO y opciones de aprobación de herramientas en Codex. |
 
 ### 5.3. Enrutamiento y cascadas entre modelos
 
