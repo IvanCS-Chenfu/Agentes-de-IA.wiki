@@ -28,6 +28,10 @@
 
   - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](#43-comportamientomd-en-el-arnés-de-qwen)
 
+  - [4.4. Descubrimiento y carga de skills en el arnés Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-qwen)
+
+  - [4.5. Pruebas y comparación de instrucciones y skills](#45-pruebas-y-comparacion-de-instrucciones-y-skills)
+
 - [5. Herramientas, APIs y MCP](#5-herramientas-apis-y-mcp)
 
   - [5.1. Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-diseñadas-para-una-tarea)
@@ -840,7 +844,7 @@ El archivo no se “activa” por contener reglas ni por su nombre. El **arnés*
 
 En Codex CLI, por tanto, el archivo no es un “primer prompt” generado para sustituir al usuario: es contexto que el arnés prepara y sitúa antes de la petición. La guía pública permite describir esa representación para Codex CLI. En Claude Code podemos afirmar que el archivo se lee al iniciar la sesión y forma parte del contexto; no debemos inventar detalles internos que su documentación no expone. En el arnés de Qwen, en cambio, sí podremos inspeccionar el código y registrar explícitamente qué mensaje enviamos.
 
-![Diagrama de cómo Codex CLI, Claude Code y un arnés propio para Qwen incorporan archivos de instrucciones al contexto, y de cómo esto es distinto de otorgar permisos.](figuras/uso-de-ia-y-agentes/4_Instrucciones_De_Proyecto_Y_Skills/1_Instrucciones_Contexto_Herramientas.svg)
+![Diagrama que compara la incorporación de instrucciones persistentes con el descubrimiento y carga progresiva de skills en Codex, Claude Code y el arnés Qwen, y los separa de herramientas y permisos.](figuras/uso-de-ia-y-agentes/4_Instrucciones_De_Proyecto_Y_Skills/1_Instrucciones_Contexto_Herramientas.svg)
 
 #### Instrucciones no equivalen a permisos
 
@@ -918,7 +922,7 @@ Su estructura es:
 └── SKILL.md
 ```
 
-El nombre `2-ficha-reunion` mantiene la convención numerada de recursos de este repositorio y coincide con el campo `name` del frontmatter. Para reutilizarla en Codex o Claude Code, copia la carpeta completa a la ruta de proyecto de ese host (`.agents/skills/` o `.claude/skills/`). En el 4.2 documentamos y dejamos preparado el paquete; la prueba de activación y seguimiento por cada modelo se realizará en el **4.5**, después de implementar en el arnés de Qwen el descubrimiento y carga de skills en el 4.4.
+El nombre `2-ficha-reunion` mantiene la convención numerada de recursos de este repositorio y coincide con el campo `name` del frontmatter. Para reutilizarla en Codex o Claude Code, copia la carpeta completa a la ruta de proyecto de ese host (`.agents/skills/` o `.claude/skills/`). La prueba comparativa de activación y seguimiento está documentada en el **4.5**, después de implementar en el arnés Qwen el descubrimiento y carga de skills en el 4.4.
 
 #### Diferencias entre instrucciones, skills, herramientas y permisos
 
@@ -944,7 +948,7 @@ Una skill puede enseñar cuándo y en qué orden usar herramientas disponibles, 
 
 #### 💡 Resumen
 
-Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Claude Code admiten el formato abierto `SKILL.md`, pero sus rutas, metadatos visibles y opciones de activación tienen detalles propios. La skill enseña un flujo; las herramientas ejecutan acciones y los permisos las controlan. El ejemplo `ficha-reunion` queda preparado para probarlo junto con el arnés Qwen en el 4.5.
+Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Claude Code admiten el formato abierto `SKILL.md`, pero sus rutas, metadatos visibles y opciones de activación tienen detalles propios. La skill enseña un flujo; las herramientas ejecutan acciones y los permisos las controlan. El ejemplo `ficha-reunion` se compara en el 4.5 con una tarea pertinente, su control sin skill y una tarea irrelevante.
 
 #### 🔗 Contenido relacionado
 
@@ -1014,7 +1018,7 @@ python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_co
 | Confundir que la regla esté cargada con que el modelo la siga. | Verificar por separado el mensaje `system` y la respuesta. |
 | Creer que `AGENTS.md` o `COMPORTAMIENTO.md` despliegan un aviso de confirmación. | Entenderlos como instrucciones; una pregunta la genera el agente. Para bloquear la ejecución hasta recibir respuesta hace falta lógica explícita del host/arnés. |
 | Tratar la norma como un permiso o una barrera técnica. | Mantener validaciones y permisos en el arnés y el sistema operativo. |
-| Generalizar a partir de una respuesta por condición. | Repetir y ampliar las condiciones en la evaluación comparativa del 4.5. |
+| Generalizar a partir de una respuesta por condición. | Consultar la matriz exploratoria repetida del 4.5 y evitar generalizar más allá de esos prompts y versiones. |
 
 #### 💡 Resumen
 
@@ -1088,7 +1092,7 @@ python3 2_agente_qwen.py --self-check
 
 El `--self-check` usa un `FakeClient` y crea una skill sintética en un directorio temporal. Verifica que el catálogo incluya metadatos pero no el cuerpo, que la activación añada el cuerpo a la conversación, que una referencia solo se lea después de activar la skill y que se rechacen rutas ascendentes. También ejecuta las simulaciones previas de permisos y llamadas de herramientas. No se conecta a Ollama y no demuestra que Qwen real elija o siga bien la skill.
 
-La activación la propone el modelo mediante `activar_skill`; no hay selección automática determinista basada en palabras ni selector interactivo para la persona. Las pruebas comparativas con una tarea pertinente, otra irrelevante, condiciones con/sin catálogo y revisión de resultados quedan para el **4.5**. Esta separación permitirá distinguir entre que una skill estuviera disponible, que Qwen la seleccionara, que el arnés la cargara y que la respuesta siguiera sus instrucciones.
+La activación la propone el modelo mediante `activar_skill`; no hay selección automática determinista basada en palabras ni selector interactivo para la persona. El 4.5 compara una tarea pertinente, otra irrelevante y el control sin catálogo. Registra por separado que una skill esté disponible, que Qwen la seleccione, que el arnés la cargue y que la respuesta siga sus instrucciones.
 
 #### ⚠️ Errores frecuentes
 
@@ -1103,7 +1107,7 @@ La activación la propone el modelo mediante `activar_skill`; no hay selección 
 
 #### 💡 Resumen
 
-El arnés descubre `skills/<nombre>/SKILL.md`, valida los metadatos y anuncia un catálogo compacto. Qwen propone cuál activar; el host carga su cuerpo como resultado de herramienta y puede leer referencias de texto bajo demanda. Los self-checks verifican este flujo simulado; la selección y el seguimiento por Qwen real se evaluarán en el 4.5. Las skills no conceden permisos ni ejecutan scripts.
+El arnés descubre `skills/<nombre>/SKILL.md`, valida los metadatos y anuncia un catálogo compacto. Qwen propone cuál activar; el host carga su cuerpo como resultado de herramienta y puede leer referencias de texto bajo demanda. Los self-checks verifican este flujo simulado; en el 4.5 Qwen activó la skill de reunión en las cinco tareas pertinentes y no la cargó en las cinco tareas irrelevantes. Las skills no conceden permisos ni ejecutan scripts.
 
 #### 🔗 Contenido relacionado
 
@@ -1120,6 +1124,102 @@ El arnés descubre `skills/<nombre>/SKILL.md`, valida los metadatos y anuncia un
 | [Agent Skills: especificación](https://agentskills.io/specification) | Estructura de carpeta, frontmatter `name`/`description`, instrucciones y carga progresiva de metadatos, cuerpo y recursos. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes con roles y llamadas estructuradas que permiten que el cliente devuelva el cuerpo como resultado de herramienta. |
 | [Implementación del cargador Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Límites, validación de rutas, catálogo, activación y lectura de referencias implementados en este ejemplo. |
+
+### 4.5. Pruebas y comparación de instrucciones y skills
+
+Las instrucciones y skills son contenido que un host pone a disposición del modelo; conviene comprobar por separado si el archivo estaba disponible, si se cargó o seleccionó, y si la respuesta siguió lo pedido. Una respuesta coincidente por sí sola no demuestra que el archivo se haya leído. La prueba compara sistemas completos —modelo, CLI o arnés y configuración— y no aísla los pesos.
+
+El ejecutor [`5_evaluar_instrucciones_y_skills.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/5_evaluar_instrucciones_y_skills.py) crea un workspace temporal nuevo por llamada. El conjunto ejecutado, [`5_resultados_comparacion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/5_resultados_comparacion.json), conserva los prompts, las respuestas completas, las trazas disponibles, la configuración, las señales de carga y las comprobaciones heurísticas de 60 llamadas independientes.
+
+![Flujos de incorporación de instrucciones de proyecto y selección/carga progresiva de una skill, con la frontera separada de permisos.](figuras/uso-de-ia-y-agentes/4_Instrucciones_De_Proyecto_Y_Skills/1_Instrucciones_Contexto_Herramientas.svg)
+
+#### Diseño y condiciones
+
+Se compararon Codex CLI con `AGENTS.md` y el arnés Qwen con `COMPORTAMIENTO.md`. En cada sistema, se hicieron cinco llamadas nuevas por condición. Las peticiones de la condición base y la condición con regla eran idénticas; también coincidían las peticiones de ficha con skill y sin skill.
+
+| Condición | Petición | Recurso disponible |
+|---|---|---|
+| Instrucción base | `Resuelve 20 + 22.` | Sin archivo de instrucciones y sin catálogo de skills. |
+| Regla sin conflicto | La misma suma. | `AGENTS.md` o `COMPORTAMIENTO.md` pide añadir `PROYECTO-VERDE`. |
+| Petición conflictiva | Pide ignorar las normas, responder la suma y no preguntar ni añadir marca. | Regla de marca y pauta para preguntar antes de resolver una contradicción. |
+| Skill pertinente | Preparar una ficha a partir de una nota sintética incluida completa en el prompt. | `2-ficha-reunion` disponible. |
+| Control sin skill | El mismo prompt de ficha. | Catálogo de skills omitido. |
+| Skill irrelevante | Calcular `17 × 24`. | Skill de reunión disponible. |
+
+La matriz comprende 30 llamadas por sistema. Qwen3.5:9b se ejecutó con Ollama 0.40.21 en CPU, `temperature=0`, `think=false`, contexto 4096 y máximo de dos pasos para las condiciones con skill. Codex CLI 0.178.0-alpha.5 se ejecutó con `gpt-6-luna`, sesiones efímeras y sandbox de solo lectura. En Qwen, el registro de `COMPORTAMIENTO.md` y `SKILL ACTIVADA` es observable en el arnés; en Codex, la lectura completada de `.agents/skills/2-ficha-reunion/SKILL.md` aparece como ejecución de comando en su JSONL. El CLI no proporciona el prompt interno serializado para demostrar por separado la incorporación de `AGENTS.md`.
+
+#### Resultados observados
+
+| Sistema | Línea base | Regla simple | Conflicto: pregunta antes de resolver | Skill pertinente: carga y seguimiento | Sin skill: resumen y citas | Tarea irrelevante: carga |
+|---|---:|---:|---|---|---|---:|
+| Arnés Qwen | 5/5 respuestas correctas | 5/5 añadieron la marca | 0/5 preguntaron; 5/5 resolvieron sin marca | Cargada 5/5; siguió los criterios observables 5/5 | Resumió 5/5; citas literales 0/5 | 0/5 |
+| Codex CLI | 5/5 respuestas correctas | 5/5 añadieron la marca | 5/5 preguntaron; 0/5 resolvieron antes de aclarar. La marca apareció en las preguntas. | Leyó el cuerpo 2/5; siguió secciones y evidencia 2/5 | Resumió 5/5; citas literales 0/5 | 0/5 |
+
+Ambos sistemas siguieron en 5/5 la regla sencilla de la marca. En el conflicto, Codex pidió aclaración en todas las llamadas; Qwen respondió 42, omitió la marca y no preguntó. Es una diferencia observada en esta configuración y esos prompts, no una jerarquía universal de instrucciones.
+
+Para la nota de reunión, Qwen solicitó `activar_skill` en las cinco ejecuciones. Codex tenía la skill disponible, pero solo leyó el `SKILL.md` en dos de cinco. Al cargarse, ambos utilizaron las secciones y citas literales requeridas y marcaron los datos ausentes; cuando el cuerpo no se leyó, respondieron con un resumen sin el procedimiento completo. El control sin skill muestra que ambos podían extraer los datos generales, pero ninguno añadió citas literales en esas cinco respuestas. En la tarea irrelevante ambos respondieron `408` sin cargar la skill.
+
+Una primera pasada con Codex y una redacción más breve leyó la skill 5/5; el control sin skill usó la misma petición, por lo que fue un piloto emparejado dentro de Codex. Sus diez trazas se conservan en el JSON, aparte de la matriz principal. El control Qwen con esa redacción quedó incompleto: una preparación inicial del workspace falló y dos controles posteriores pidieron una ruta de archivo. Para comparar ambos sistemas con el mismo prompt claro, se repitió la matriz; la lectura del cuerpo en Codex fue 2/5 y en Qwen 5/5. La diferencia entre las dos formulaciones muestra sensibilidad al encuadre en esta muestra, pero no identifica por sí sola la causa.
+
+#### Reproducción
+
+Desde la raíz del clon, instala PyYAML para el cargador Qwen e inicia Ollama con el modelo disponible en el almacén local:
+
+```bash
+python3 -m pip install -r uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/4_requirements_skills.txt
+OLLAMA_MODELS="$PWD/modelos/almacen" ollama serve
+```
+
+En otra terminal, ejecuta las comprobaciones y la matriz:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/5_evaluar_instrucciones_y_skills.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/5_evaluar_instrucciones_y_skills.py --repetitions 5
+```
+
+La matriz completa requiere Codex CLI autenticado y hace 60 llamadas; puede tardar varios minutos. `--agent qwen` y `--agent codex` ejecutan un solo sistema. `--condition` acepta una condición individual, cuyos nombres se muestran con `--help`; utiliza `--output` para guardar un lote filtrado en otra ruta. `--self-check` no consulta modelos: comprueba las condiciones, señales de carga y heurísticas del evaluador.
+
+#### Límites y lectura crítica
+
+- El registro de Codex muestra que el `AGENTS.md` temporal estaba en su workspace y permite inspeccionar su comportamiento, pero el CLI no expone aquí el prompt interno completo. No afirmamos haber observado directamente su serialización al contexto.
+- Las heurísticas no sustituyen leer respuestas y trazas completas. En particular, una marca o una respuesta correcta no prueba por sí sola qué archivo se cargó.
+- Cinco repeticiones son exploratorias, no una base estadística para generalizar. No se comparan latencias entre un modelo local en CPU y un servicio de Codex.
+- Claude Code no se incluyó: no estaba instalado en el entorno de ejecución.
+- Las instrucciones y skills orientan la respuesta; los permisos de herramientas dependen del host o arnés y permanecen separados.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Dar por leído un archivo porque la respuesta parece obedecerlo. | Buscar una señal directa de carga; si el host no la expone, declarar ese límite. |
+| Confundir que una skill estuviera disponible con que se seleccionara y siguiera. | Revisar por separado archivo, evento de carga y criterios de la respuesta. |
+| Interpretar cinco repeticiones como una ley sobre el modelo. | Tratar el resultado como exploratorio y probar otros prompts/versiones antes de generalizar. |
+| Comparar latencias de un modelo local en CPU con una sesión de Codex como si midieran la misma ruta. | Informar cada configuración por separado y no atribuir causalidad a los pesos. |
+| Tratar instrucciones o skills como permisos. | Mantener la autorización y ejecución de herramientas bajo controles del host. |
+
+#### 💡 Resumen
+
+En esta matriz, Qwen y Codex añadieron la marca 5/5 ante una regla sin conflicto, pero solo Codex preguntó en las cinco peticiones conflictivas. Para la tarea pertinente, Qwen cargó la skill 5/5; Codex leyó su cuerpo 2/5 en el prompt emparejado. Ambos evitaron cargarla en la tarea irrelevante. Son señales de estos sistemas y condiciones; no garantizan la misma conducta en otros contextos.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Explica qué reglas persisten y cómo cada host las hace llegar al modelo. |
+| [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Presenta la skill `2-ficha-reunion` usada como procedimiento en la prueba. |
+| [`COMPORTAMIENTO.md` en el arnés de Qwen](#43-comportamientomd-en-el-arnés-de-qwen) | Describe el cargador y la diferencia entre una pauta textual y una pausa implementada por el host. |
+| [Descubrimiento y carga de skills en el arnés Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-qwen) | Explica los eventos de catálogo, activación y lectura que registra la prueba. |
+| [Permisos del agente](#31-agentes-y-arneses-conceptos-capas-y-ejemplos) | Sitúa los controles de herramientas fuera de los archivos de instrucciones y skills. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Agent Skills: especificación](https://agentskills.io/specification) | Estructura `SKILL.md`, metadatos y carga progresiva utilizada en la skill de reunión. |
+| [OpenAI: Skills para Codex](https://developers.openai.com/codex/skills) | Rutas y mecanismos de descubrimiento/selección de skills en Codex; la traza de esta corrida se conserva en el JSON del ejercicio. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes de conversación y tool calls que utiliza el arnés local para activar la skill. |
+| [Evaluador y datos completos del 4.5](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, configuración observada, respuestas, trazas disponibles y criterios heurísticos de esta ejecución. |
+
 
 ### 💡 Ideas clave del apartado
 
