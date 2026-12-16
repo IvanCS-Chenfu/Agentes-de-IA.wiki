@@ -1247,17 +1247,49 @@ flowchart LR
 
 ### 5.1. Herramientas y APIs diseñadas para una tarea
 
-Una herramienta expone una operación con nombre, descripción, argumentos y resultado. El esquema permite al cliente y al modelo entender la forma de una solicitud, pero no hace que esa solicitud sea válida ni segura. El ejecutor debe comprobar tipos, rangos, rutas, permisos y consecuencias antes de hacer trabajo externo.
+Una herramienta expone una operación limitada con nombre, descripción, argumentos y resultado. En una interfaz de *tool calling*, el modelo no recibe permiso para ejecutar cualquier código: devuelve una solicitud estructurada que nombra una herramienta y aporta sus argumentos. **El arnés interpreta esa solicitud y llama a una función registrada**. Esa función puede ser código local, un proceso externo o una petición a una API.
 
-En una herramienta local podemos empezar por una consulta determinista, como sumar registros de un CSV ficticio o devolver la lista de archivos de un directorio autorizado. El modelo decide si solicita la operación; la aplicación revisa los argumentos, la ejecuta y devuelve un resultado limitado. Al introducir una API remota deben añadirse autenticación, manejo de fallos y control de qué datos abandonan el equipo. Las credenciales se mantienen en el componente ejecutor, no se copian al prompt ni se muestran en logs.
+El ejercicio [5.1: herramienta y API local](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/README.md) hace visibles esas capas con una consulta ficticia de progreso editorial:
 
-Una **API key** es una credencial que identifica o autoriza peticiones a un servicio. No enseña al modelo una capacidad: el cliente o ejecutor la usa para autenticar la llamada. Se guarda fuera del repositorio y del contexto del modelo —por ejemplo, mediante un gestor de secretos o una variable protegida del entorno—, se limita su alcance y se puede revocar. La respuesta del modelo nunca debe ser el lugar donde se almacena el secreto.
+1. El usuario pregunta cuántas palabras quedan del artículo `ART-104`.
+2. El modelo puede devolver `consultar_progreso_articulo` con `{"articulo_id":"ART-104"}`. Esa respuesta **no ejecuta** la función ni la API.
+3. El arnés comprueba el nombre, valida el argumento y exige el permiso explícito del ejercicio.
+4. El arnés ejecuta la función Python registrada. Esta construye una solicitud HTTP `GET` y añade una credencial solo en la cabecera.
+5. La API ficticia responde con los datos del registro. El arnés devuelve el resultado al modelo como mensaje de herramienta y el modelo redacta la respuesta.
 
-Ollama permite incluir definiciones de herramientas en la petición de chat y puede devolver `tool_calls`. Su API no sustituye la función del arnés: el programa que recibe la llamada decide si está permitida, ejecuta la operación y envía el resultado. En Codex observaremos herramientas disponibles desde su producto, sin asumir que una solicitud visible revela todos sus detalles internos.
+```text
+modelo ──solicita herramienta + argumento──▶ arnés
+                                            │ valida / comprueba permiso
+                                            ▼
+                                       función Python ──GET──▶ API
+                                            ▲                   │
+                                            └──── resultado ────┘
+modelo ◀──────── resultado de herramienta + respuesta final ─── arnés
+```
 
-> TODO — Código principal: implementar una herramienta local determinista de solo lectura para datos ficticios, con esquema, validación, errores y salida acotada; comparar la solicitud y el resultado en el arnés local y Codex.
->
-> TODO — Recurso visual principal: diagramar modelo → solicitud estructurada → validador → herramienta → resultado, separando las decisiones del modelo y de la aplicación.
+Por tanto, aquí el modelo **pide** la operación, la aplicación **ejecuta una función del programa** y esa función **consulta la API**. No se inicia un archivo de programa nuevo cada vez. Si, en otra integración, la herramienta fuera `ejecutar_comando`, el arnés podría lanzar un proceso; eso es una herramienta distinta con riesgos y permisos propios.
+
+El esquema indica la forma esperada, pero no demuestra que la petición sea correcta o segura. El ejecutor debe comprobar el tipo y el formato, limitar la operación y manejar errores como permiso denegado, recurso inexistente, credencial rechazada, timeout o respuesta inesperada. La API de demostración está enlazada solo a `127.0.0.1`, trabaja con datos inventados y se apaga al terminar.
+
+Una **API key** es una credencial que identifica o autoriza peticiones a un servicio. La usa el cliente o ejecutor para autenticar la llamada: no se incluye en el prompt, en la definición de herramienta ni en los logs. En el ejercicio se genera un token ficticio aleatorio en memoria para demostrar la cabecera de autenticación; no es una clave real ni se guarda en el resultado. En un servicio real, la credencial debe proceder de un almacén seguro o del entorno protegido, tener el alcance mínimo y poder revocarse.
+
+Ollama documenta que la respuesta del modelo puede incluir `tool_calls`; el cliente agrega ese mensaje, ejecuta la función correspondiente y devuelve su resultado como mensaje `tool` antes de pedir la respuesta final. La plataforma expone el formato y el ciclo de mensajes, pero el código del arnés es quien ejecuta la función. Codex, en cambio, es un producto con herramientas y entorno propios: su conducta puede observarse, pero no se debe presentar como una llamada directa equivalente al modelo local.
+
+![Ciclo de una herramienta que consulta una API local](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/1_Ciclo_Herramienta_API.svg)
+
+#### Prueba ejecutable
+
+El código [`1_probar_herramienta_api_local.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/1_probar_herramienta_api_local.py) inicia una API HTTP local con dos artículos sintéticos y ofrece el modo `--self-check`, que verifica el permiso, el formato, las respuestas correcta/404/401 y que la credencial no aparezca en el resultado. La prueba comparó el mismo mensaje en Qwen3.5:9b vía Ollama, primero sin datos/herramientas y después con la herramienta registrada:
+
+| Condición | Llamada de herramienta | Resultado observado |
+|---|---:|---|
+| Qwen directo | Ninguna | No tenía acceso al conjunto. Confundió `ART-104` con el artículo 104 de una ley y dijo que faltaba contexto; la generación alcanzó el límite de 100 tokens. |
+| Qwen con herramienta | Una llamada a `consultar_progreso_articulo({"articulo_id":"ART-104"})` | El arnés validó el argumento y, con el permiso explícito, la función consultó `GET /articulos/ART-104/progreso`. La API devolvió 800 palabras totales, 530 escritas y 270 pendientes; Qwen respondió correctamente que quedaban 270. |
+| Codex CLI (observación separada) | Usó `rg` y `cat` en su sandbox de solo lectura | Leyó una copia aislada del mismo JSON sintético y respondió 270. No llamó a la API HTTP; observa el uso de herramientas del producto Codex, no un acceso equivalente al de la función local. |
+
+La prueba se ejecutó en Ollama 0.40.21 con `temperature=0`, contexto de 2048 y máximo de 100 tokens de salida, sobre CPU. Ollama registró 28 tokens de entrada/100 de salida en la llamada directa y 436/19 en la respuesta final con herramienta; los prompts son distintos porque en la segunda condición se añadieron el esquema y el resultado. No se comparan tiempos ni costes: hubo una ejecución por condición, con una sola consulta. El resultado completo y las trazas observables están en [`1_resultados_herramienta_api.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/1_resultados_herramienta_api.json).
+
+Codex CLI se probó aparte en un directorio temporal con el mismo archivo sintético y sandbox de solo lectura; la traza observada muestra búsquedas de nombre de archivo y lectura mediante `cat`. Respondió 270 sin llamar a la API HTTP. Es una observación del producto Codex y su herramienta de terminal/lectura; no comparte pesos, interfaz ni ruta de datos con Qwen/Ollama, así que no se usa para inferir qué modelo es mejor. Los detalles están en el JSON de resultados y los requisitos reproducibles en el [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/README.md).
 
 #### ⚠️ Errores frecuentes
 
@@ -1266,11 +1298,11 @@ Ollama permite incluir definiciones de herramientas en la petición de chat y pu
 | Pensar que un esquema valida semánticamente todos los argumentos. | Validar además límites, rutas y coherencia en el ejecutor. |
 | Dar una herramienta general cuando basta una función pequeña. | Reducir operaciones y argumentos al mínimo de la tarea. |
 | Incluir una API key en instrucciones para que el modelo la copie. | Guardar el secreto en el ejecutor e impedir que aparezca en contexto y logs. |
-| Confundir llamada solicitada con efecto realizado. | Registrar salida de herramienta y confirmar el estado resultante. |
+| Creer que `tool_calls` prueba que la operación ya se ejecutó. | Confirmar que el arnés aprobó y ejecutó la función; distinguirlo de la solicitud del modelo. |
 
 #### 💡 Resumen
 
-Una herramienta conecta una solicitud con una función que el programa ejecuta. Una API key autentica la solicitud desde el cliente o ejecutor y debe mantenerse fuera del contexto y los logs. Esquema, permisos, validación y manejo de errores pertenecen a la integración, no quedan garantizados por el modelo.
+El modelo solicita una operación estructurada; el arnés la valida y ejecuta una función registrada, que puede consultar una API. Credenciales, permisos y errores se gestionan en el ejecutor. El modelo no obtiene acceso directo por el hecho de ver el esquema.
 
 #### 🔗 Contenido relacionado
 
