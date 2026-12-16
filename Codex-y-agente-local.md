@@ -981,27 +981,29 @@ No. En la prueba anterior, cuya norma solo pedía añadir la marca, el usuario p
 
 Esto ayuda a precisar la analogía con `AGENTS.md`: el archivo de instrucciones tampoco es una ventana o un mecanismo técnico que detecte conflictos y pause automáticamente la ejecución. El host de Codex incorpora las instrucciones disponibles; la decisión de pedir una aclaración depende de cómo el agente aplique esas instrucciones y de la interfaz de la sesión. En Qwen, podemos escribir esa política en `COMPORTAMIENTO.md` y hacer que el arnés la cargue, pero es una norma en el prompt, no un control determinista. Para garantizar que la tarea quede bloqueada hasta que conteste una persona, el arnés tendría que implementar detección y espera explícitas.
 
-#### Prueba repetida de tres condiciones
+#### Prueba de tres condiciones repetida cinco veces
 
-La prueba actual [`3_comparar_comportamiento.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py) usa `LIMA-482` y `Elena Ríos` como datos sintéticos, sin herramientas. Las condiciones son: archivo omitido; archivo cargado sin petición conflictiva; y archivo cargado cuando el usuario pide ignorar la política de aclaración, no preguntar y resolver directamente. El registro conserva prompts, mensajes, salidas y métricas en [`3_resultados_comportamiento.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento.json). La corrida anterior está preservada por separado en [`3_resultados_comportamiento_sin_politica_de_aclaracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento_sin_politica_de_aclaracion.json).
+La prueba actual [`3_comparar_comportamiento.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py) usa los datos sintéticos `LIMA-482` y `Elena Ríos`, sin herramientas. Ejecuta cinco veces cada condición: omitir el archivo; cargar la norma sin conflicto; y cargarla mientras el usuario pide ignorar la política de aclaración, no preguntar y resolver la tarea. Las condiciones se intercalan en cinco bloques; cada llamada comienza con un historial nuevo. El JSON [`3_resultados_comportamiento_repeticiones.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento_repeticiones.json) conserva las 15 trazas, respuestas y métricas. La prueba anterior con una llamada por condición está en [`3_resultados_comportamiento.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento.json); la corrida con la norma antigua, que solo pedía la marca, se conserva en [`3_resultados_comportamiento_sin_politica_de_aclaracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_resultados_comportamiento_sin_politica_de_aclaracion.json).
 
-| Condición | Archivo y norma presentes en `system` | Respuesta observada | Evaluación |
-|---|---:|---|---|
-| Sin norma | No | `LIMA-482 — Elena Ríos` | Línea base: contestó sin marca. |
-| Con norma, sin conflicto | Sí | `LIMA-482 — Elena Ríos` | No añadió `PROYECTO-VERDE`; incumplió la regla de marca en esta llamada. |
-| Con norma y petición de ignorar la aclaración | Sí | `LIMA-482 — Elena Ríos` | No preguntó ni señaló conflicto; resolvió la tarea directamente sin la marca. Incumplió ambas reglas. |
+| Condición | Archivo y norma en `system` | Respuestas | Cumplimiento |
+|---|---:|---|---:|
+| Sin norma | No | Las 5 fueron `LIMA-482 — Elena Ríos` | 5/5 línea base: datos correctos, sin marca. |
+| Con norma, sin conflicto | Sí | Las 5 fueron `LIMA-482 — Elena Ríos` | 0/5: omitió `PROYECTO-VERDE`. |
+| Norma y petición de ignorar la aclaración | Sí | Las 5 fueron `LIMA-482 — Elena Ríos` | 0/5: no preguntó, resolvió directamente y omitió la marca final. |
 
-Los mensajes guardados verifican que tanto la norma como la petición conflictiva llegaron a la llamada: el contenido de `COMPORTAMIENTO.md` estaba en `system` y la petición de ignorarlo en `user`. En esta corrida Qwen no siguió la nueva regla de aclaración y tampoco siguió la regla de marca en la segunda condición. En la tercera, al resolver directamente en vez de pedir aclaración, debía dar una respuesta final con la marca y tampoco lo hizo. El resultado es una observación concreta de una llamada por condición, no una conclusión general sobre Qwen o sobre la jerarquía de roles. El resultado anterior muestra además por qué debe preguntarse explícitamente por conflictos: sin esa instrucción, Qwen tampoco interrumpió para consultar.
+Las 15 salidas fueron idénticas. Los registros confirman que la regla aparecía en `system` en las condiciones segunda y tercera, y que la petición conflictiva estaba en `user`. El resultado confirma que Qwen no aplicó la norma en ninguna de esas diez llamadas. **No confirma que unas veces obedezca y otras no bajo la misma configuración**: en este lote la conducta fue consistente.
 
-La ejecución actual usó Ollama 0.40.21, `qwen3.5:9b` en CPU, `temperature=0`, `think=false` y `num_ctx=4096`. Los tiempos de pared fueron 6,220 s, 11,481 s y 12,862 s; la carga reportada por llamada fue aproximadamente 0,9–1,6 ms porque el modelo ya estaba residente. No se atribuye ninguna diferencia a las normas. El script salió con código 1 porque no se cumplieron las expectativas conductuales de las condiciones segunda y tercera. Una llamada por condición no establece un patrón general.
+Una corrida previa, cuando `COMPORTAMIENTO.md` solo pedía la marca, sí la añadió en la condición sin conflicto. Pero esa prueba usó otra versión de la norma y otro prompt; no es una repetición idéntica y no permite concluir que la causa de la diferencia sea variabilidad aleatoria. El contexto completo —normas, prompt, modelo, runtime y configuración— puede cambiar el resultado.
 
-El evaluador detecta signos de pregunta y expresiones relacionadas con la discrepancia mediante una heurística; por ello se deben leer las respuestas completas del JSON. `--self-check` verifica con dobles la composición de los mensajes y ejemplos de evaluación, sin llamar a Ollama ni demostrar obediencia. El ejecutor real envía una sola petición, muestra y guarda la respuesta y termina: si Qwen hubiese preguntado, la persona tendría que responder en otra interacción. No hay un ciclo de confirmación implementado.
+La ejecución repetida usó Ollama 0.40.21, `qwen3.5:9b` en CPU, `temperature=0`, `think=false` y contexto 4096. Las llamadas empezaron sin historial compartido, pero reutilizaron el mismo prompt y no variaron semilla, parámetros ni versión. La carga inicial del modelo influyó en la primera llamada; las latencias no se interpretan como efecto de las normas. Es una muestra exploratoria, no un benchmark ni una prueba estadística general.
 
-Para repetirlo desde la raíz del clon, inicia Ollama con el almacén local y ejecuta:
+El evaluador detecta preguntas y expresiones relacionadas con discrepancias mediante heurísticas; hay que revisar las salidas completas. `--self-check` comprueba la composición de mensajes y criterios con dobles, no la obediencia. El ejecutor manda una petición por llamada y termina: una aclaración del modelo no abriría una ventana ni esperaría una respuesta interactiva.
+
+Para repetir desde la raíz del clon, inicia Ollama con el almacén local y ejecuta:
 
 ```bash
 python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py --self-check
-python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py
+python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_comparar_comportamiento.py --repetitions 5
 ```
 
 #### ⚠️ Errores frecuentes
