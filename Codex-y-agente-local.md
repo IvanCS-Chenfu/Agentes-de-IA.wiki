@@ -1573,7 +1573,7 @@ El modelo pequeño acertó las dos tareas simples y falló las seis multietapa; 
 
 El [JSON con respuestas, rutas y métricas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/3_resultados_routing.json) conserva el detalle por tarea. La [guía de ejecución](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/README.md) explica requisitos, API utilizada y límites del ensayo.
 
-![Diagrama del router por API y la cascada entre Qwen3.5:0.8b y Qwen3.5:9b](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/3_Enrutamiento_Cascada.svg)
+![Diagrama del router por API y la cascada entre Qwen3.5:0.8b y Qwen3.5:9b](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/3_Router_Modelos.svg)
 
 #### ⚠️ Errores frecuentes
 
