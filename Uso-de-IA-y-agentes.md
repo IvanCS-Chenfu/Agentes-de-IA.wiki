@@ -85,6 +85,8 @@ El modelo de trabajo se eligió en 1.3: Qwen3.5 9B con Ollama, probado en el equ
 
   - [5.2. MCP: clientes, servidores y capacidades](Codex-y-agente-local#52-mcp-clientes-servidores-y-capacidades)
 
+  - [5.3. Enrutamiento y cascadas entre modelos](Codex-y-agente-local#53-enrutamiento-y-cascadas-entre-modelos)
+
 - [6. Comunicación y delegación entre agentes](Codex-y-agente-local#6-comunicación-y-delegación-entre-agentes)
 
   - [6.1. Roles, mensajes, estado y síntesis](Codex-y-agente-local#61-roles-mensajes-estado-y-síntesis)
