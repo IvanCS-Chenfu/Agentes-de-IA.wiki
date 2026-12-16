@@ -1331,7 +1331,8 @@ La referencia consultada para esta práctica es la especificación MCP `2026-07-
 flowchart LR
     H[Roles: host, client y server] --> C[Descubrimiento y llamada]
     C --> T[Tools, resources y prompts]
-    T --> Q[Cliente propio para Qwen]
+    T --> I[Implementación del servidor]
+    I --> Q[Cliente propio para Qwen]
     T --> X[Conexión de Codex]
     Q --> R[Resultados y límites]
     X --> R
@@ -1339,6 +1340,7 @@ flowchart LR
     click H "#roles-host-client-y-server"
     click C "#descubrimiento-y-llamada-de-una-herramienta"
     click T "#tools-resources-y-prompts"
+    click I "#implementacion-del-servidor-de-ejemplo"
     click Q "#cliente-mcp-propio-para-qwen"
     click X "#conectar-el-servidor-a-codex"
     click R "#prueba-y-resultados"
@@ -1403,6 +1405,54 @@ MCP no es una frontera de seguridad por sí sola. Una tool puede leer archivos, 
 
 La especificación asigna al host la responsabilidad de obtener consentimiento de la persona antes de invocar una tool y mantener su control sobre lo que se comparte y las operaciones que se permiten. Una aplicación puede aplicar una política de aprobación explícita para ciertas categorías, pero las anotaciones del servidor no son prueba de seguridad. El servidor debe validar de nuevo su entrada; no conviene confiar solo en que el modelo produzca argumentos correctos ni en las descripciones del catálogo.
 
+#### Implementación del servidor de ejemplo
+
+El servidor se escribe como un proceso Python usando el SDK MCP. Se crea un objeto `MCPServer`, y el decorador `@server.tool()` registra una función como herramienta. El SDK usa el nombre y la docstring de la función para anunciarla y genera el esquema de argumentos a partir de sus anotaciones de tipos; no hay que implementar a mano el intercambio JSON-RPC.
+
+Este es el núcleo del servidor publicado:
+
+```python
+server = MCPServer(
+    "articulos-sinteticos",
+    instructions="Consulta de solo lectura de artículos de demostración.",
+)
+
+@server.tool(annotations=ToolAnnotations(read_only_hint=True, open_world_hint=False))
+def consultar_progreso_articulo(articulo_id: str) -> dict[str, Any]:
+    """Devuelve el progreso de un artículo ficticio identificado como ART-123."""
+    if not ARTICLE_ID.fullmatch(articulo_id):
+        raise ToolError("articulo_id debe tener el formato ART-123.")
+    article = load_articles(DATA_PATH).get(articulo_id)
+    if article is None:
+        raise ToolError("Artículo no encontrado.")
+
+    total = article["palabras_totales"]
+    written = article["palabras_escritas"]
+    return {
+        "articulo_id": articulo_id,
+        "titulo": article["titulo"],
+        "palabras_totales": total,
+        "palabras_escritas": written,
+        "palabras_pendientes": total - written,
+    }
+```
+
+`load_articles` abre el JSON sintético local; `DATA_PATH` se establece desde `--data` y, por defecto, apunta al archivo del ejercicio. La función comprueba el identificador, busca el registro y devuelve un objeto estructurado. `ToolError` devuelve un error de herramienta legible para el cliente cuando el formato o el registro no son válidos. La anotación `read_only_hint` informa al host de que la operación declara no cambiar datos, pero no impone permisos.
+
+El punto de entrada acepta la ruta del JSON y arranca el servidor:
+
+```python
+def main() -> None:
+    global DATA_PATH
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--data", type=Path, default=DEFAULT_DATA)
+    args = parser.parse_args()
+    DATA_PATH = args.data.resolve()
+    server.run(transport="stdio")
+```
+
+El bloque `if __name__ == "__main__": main()` hace que Codex o el arnés Python puedan iniciar este archivo como proceso servidor. El SDK mantiene la comunicación MCP por `stdin`/`stdout`; por eso el programa no debe imprimir mensajes de depuración en `stdout`. La línea de arranque del cliente especifica el ejecutable Python y la ruta de este archivo. El [código completo](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/2_servidor_mcp_articulos.py) incluye imports, el cargador JSON y las validaciones adicionales.
+
 #### Cliente MCP propio para Qwen
 
 Qwen a través de Ollama proporciona *tool calling*, pero en este experimento no incorpora un cliente MCP. Por eso el arnés Python hace de **host y cliente**:
@@ -1452,8 +1502,6 @@ Qwen fue `qwen3.5:9b` en Ollama 0.40.21 sobre CPU, con temperatura 0, contexto 2
 Esta es una prueba funcional de una consulta por condición, no un benchmark. Qwen directo y Qwen con MCP usan el mismo modelo local y la misma pregunta, pero la condición con herramienta añade contexto y una segunda petición al modelo. Codex ejecuta otro producto, modelo y arnés; el resultado confirma que su cliente habló con el servidor, no que ambos modelos sean equivalentes. Los tiempos dependen del runtime/carga y no aíslan el efecto causal de MCP. Una herramienta ayuda a obtener el dato porque conecta el host con una fuente que lo contiene; no hace que el modelo sepa más por sí mismo ni garantiza que responda correctamente en otros casos.
 
 ![Flujo de una llamada MCP: host, cliente, servidor y control de permisos](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/2_Ciclo_MCP.svg)
-
-> **Vídeo pendiente:** grabación del usuario mostrando el descubrimiento de la tool en el arnés Qwen, su llamada y resultado, y el mismo servidor conectado a Codex. Debe señalar qué proceso es host/cliente/servidor y en qué punto se controla la autorización.
 
 #### ⚠️ Errores frecuentes
 
