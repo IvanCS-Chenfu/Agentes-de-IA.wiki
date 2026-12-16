@@ -1026,7 +1026,7 @@ python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_co
 |---|---|
 | [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Compara las instrucciones que incorpora un host con el cargador explícito para Qwen/Ollama. |
 | [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Distingue normas generales del proyecto de procedimientos activados según la tarea. |
-| 4.4. Descubrimiento y carga de skills en el arnés Qwen | El siguiente subapartado reutiliza el arnés para descubrir y cargar paquetes `SKILL.md`. |
+| [4.4. Descubrimiento y carga de skills en el arnés de Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-de-qwen) | El siguiente subapartado reutiliza el arnés para descubrir y cargar paquetes `SKILL.md`. |
 
 #### 📚 Fuentes
 
@@ -1036,10 +1036,96 @@ python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_co
 | [Código del arnés Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Lectura, validación, composición del mensaje y opción de omitir el archivo. |
 | [Script, guía y resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, mensajes, respuestas, métricas y límites de las pruebas, incluidas las condiciones de aclaración. |
 
+### 4.4. Descubrimiento y carga de skills en el arnés de Qwen
+
+El apartado 4.2 explicó qué contiene una skill y cómo Codex y Claude Code la ponen a disposición de sus modelos. Aquí construiremos un mecanismo sencillo para el arnés Qwen. Qwen y Ollama no descubren carpetas `SKILL.md` automáticamente: el cliente debe inspeccionarlas y exponer el procedimiento en la conversación. La implementación sigue el patrón de Agent Skills para el paquete y la carga progresiva, pero la ruta `skills/` y las herramientas que se describen son decisiones de este proyecto.
+
+#### Ubicación y descubrimiento
+
+Las skills locales del arnés viven en una carpeta `skills/` junto a `2_agente_qwen.py`:
+
+```text
+3_2_Arnés/
+├── 2_agente_qwen.py
+└── skills/
+    └── 2-ficha-reunion/
+        └── SKILL.md
+```
+
+La skill `2-ficha-reunion` reutiliza el procedimiento y la nota sintética del 4.2. El nombre del directorio debe coincidir con `name` del frontmatter. El programa usa `yaml.safe_load` para interpretar YAML; `name` y `description` deben ser campos de texto no vacíos y el nombre debe respetar el formato de Agent Skills. La implementación limita el nombre a 64 caracteres, la descripción a 1024, cada `SKILL.md` a 16 000 bytes, el catálogo a 32 skills y la activación a tres por ejecución. Los directorios y archivos simbólicos se omiten o rechazan; los archivos deben ser regulares, UTF-8 y permanecer dentro del workspace.
+
+El descubrimiento lee el archivo para validar el frontmatter, pero solo expone al modelo los nombres y descripciones. El cuerpo con las instrucciones no se incluye en el catálogo inicial. Al arrancar, el arnés registra las skills válidas que encontró y muestra avisos para carpetas inválidas. Si se ejecuta con `--without-skills`, no se descubren skills, no se añade el catálogo a `system` y no se ofrecen las herramientas de skills.
+
+#### Carga progresiva mediante herramientas del arnés
+
+El catálogo se concatena al mensaje `system` antes de enviar la petición a `POST /api/chat`. Si Qwen considera pertinente una skill, solicita una herramienta estructurada:
+
+```json
+{"skill_name": "2-ficha-reunion"}
+```
+
+El arnés valida que ese nombre esté en el catálogo, vuelve a leer el `SKILL.md` y devuelve el cuerpo como resultado de la herramienta `activar_skill`. Así Qwen recibe las instrucciones completas tras seleccionarlas; la descripción solo ayuda al modelo a decidir qué procedimiento probar. El registro de consola distingue qué skills se anunciaron y cuál activó Qwen. El host admite hasta tres activaciones por ejecución.
+
+Si el cuerpo de la skill enumera documentación auxiliar, el modelo puede solicitar `leer_recurso_skill`. La primera versión solo permite hasta 24 archivos `.md` y `.txt` anunciados bajo `references/`, dentro de una skill ya activada, con rutas relativas, sin enlaces simbólicos y hasta 32 000 bytes por recurso. Esos recursos se leen bajo demanda. Los directorios `scripts/` y `assets/` pueden formar parte del formato general, pero este arnés no ejecuta scripts ni entrega archivos binarios al modelo.
+
+| Etapa | Información o acción del arnés | Qué ve Qwen |
+|---|---|---|
+| Descubrir | Explora `skills/<nombre>/SKILL.md` y valida metadatos y rutas. | Todavía no recibe los cuerpos completos. |
+| Anunciar | Compone el catálogo compacto en el mensaje `system`. | Nombres y descripciones de las skills válidas. |
+| Activar | Valida `activar_skill` y carga el archivo elegido. | El cuerpo Markdown completo en un mensaje `tool`. |
+| Consultar referencia | Valida `leer_recurso_skill` después de la activación. | El texto de la referencia elegida. |
+
+Las herramientas de skills solo exponen lectura acotada de instrucciones y referencias del workspace. No otorgan acceso general a archivos, no activan la escritura ni cambian los permisos para las demás herramientas. El contenido de una skill tampoco es una fuente de autorización: si pide ejecutar código, el arnés no lo ejecutará.
+
+#### Comprobaciones y cómo reproducirlas
+
+PyYAML es una dependencia opcional del descubrimiento de skills. Desde la carpeta del arnés se instala con:
+
+```bash
+python3 -m pip install -r 4_requirements_skills.txt
+python3 2_agente_qwen.py --self-check
+```
+
+El `--self-check` usa un `FakeClient` y crea una skill sintética en un directorio temporal. Verifica que el catálogo incluya metadatos pero no el cuerpo, que la activación añada el cuerpo a la conversación, que una referencia solo se lea después de activar la skill y que se rechacen rutas ascendentes. También ejecuta las simulaciones previas de permisos y llamadas de herramientas. No se conecta a Ollama y no demuestra que Qwen real elija o siga bien la skill.
+
+La activación la propone el modelo mediante `activar_skill`; no hay selección automática determinista basada en palabras ni selector interactivo para la persona. Las pruebas comparativas con una tarea pertinente, otra irrelevante, condiciones con/sin catálogo y revisión de resultados quedan para el **4.5**. Esta separación permitirá distinguir entre que una skill estuviera disponible, que Qwen la seleccionara, que el arnés la cargara y que la respuesta siguiera sus instrucciones.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Suponer que Qwen descubre `SKILL.md` por el nombre del archivo. | Revisar el catálogo y confirmar que el arnés encontró y validó la carpeta. |
+| Enviar todos los cuerpos completos en cada petición. | Anunciar metadatos y cargar cada procedimiento solo cuando se activa. |
+| Dar por hecho que la descripción garantiza selección correcta. | Registrar la llamada `activar_skill` y medir la selección con tareas pertinentes e irrelevantes. |
+| Confundir las instrucciones de una skill con permisos. | Mantener la validación y autorización de herramientas en el host, fuera de `SKILL.md`. |
+| Tratar los self-checks como prueba de obediencia de Qwen. | Separar las pruebas simuladas del arnés de las ejecuciones reales del 4.5. |
+| Permitir referencias arbitrarias o ejecutar `scripts/` al leer una skill. | Restringir referencias a rutas anunciadas y no ejecutar recursos en esta implementación. |
+
+#### 💡 Resumen
+
+El arnés descubre `skills/<nombre>/SKILL.md`, valida los metadatos y anuncia un catálogo compacto. Qwen propone cuál activar; el host carga su cuerpo como resultado de herramienta y puede leer referencias de texto bajo demanda. Los self-checks verifican este flujo simulado; la selección y el seguimiento por Qwen real se evaluarán en el 4.5. Las skills no conceden permisos ni ejecutan scripts.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [4.2. Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Presenta el formato y la skill de reunión que reutiliza este arnés. |
+| [4.3. `COMPORTAMIENTO.md` en Qwen](#43-comportamientomd-en-el-arnés-de-qwen) | Contrasta instrucciones globales del proyecto con procedimientos activados por tarea. |
+| [Permisos del agente](#31-agentes-y-arneses-conceptos-capas-y-ejemplos) | Sitúa la lectura de instrucciones separada de las acciones que requieren autorización. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [Agent Skills: especificación](https://agentskills.io/specification) | Estructura de carpeta, frontmatter `name`/`description`, instrucciones y carga progresiva de metadatos, cuerpo y recursos. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes con roles y llamadas estructuradas que permiten que el cliente devuelva el cuerpo como resultado de herramienta. |
+| [Implementación del cargador Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/3_Del_Modelo_Al_Agente_Arnes_Herramientas_Y_Cambios/3_2_Arnés/2_agente_qwen.py) | Límites, validación de rutas, catálogo, activación y lectura de referencias implementados en este ejemplo. |
+
 ### 💡 Ideas clave del apartado
 
 - Las instrucciones y skills orientan el uso; las herramientas hacen acciones.
 - La carga de contexto es responsabilidad del arnés y debe verificarse por producto.
+- En el arnés Qwen, el catálogo se anuncia inicialmente y el cuerpo de una skill solo se carga cuando Qwen la activa.
 - Reutilizar instrucciones no elimina la revisión de permisos, procedencia o efectos.
 
 ## 5. Herramientas, APIs y MCP
