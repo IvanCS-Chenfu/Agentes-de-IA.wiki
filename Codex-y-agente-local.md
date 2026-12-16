@@ -975,11 +975,13 @@ El cargador valida una ruta fija junto al programa, que el destino permanezca en
 
 El inicio informa ruta, tamaño y SHA-256. `--without-comportamiento` omite el archivo y la explicación fija del arnés para la condición base. Estas instrucciones orientan la generación; el código conserva aparte las herramientas, la validación y los permisos.
 
-#### ¿Aparece una confirmación automática?
+#### ¿Por qué el arnés pide permiso para usar herramientas, pero no para resolver contradicciones?
 
-No. En la prueba anterior, cuya norma solo pedía añadir la marca, el usuario pidió que se ignorara esa regla. Qwen respondió directamente `LIMA-482 — Elena Ríos` sin marca: no produjo una pregunta ni un aviso. Aquella versión del arnés todavía no incluía la instrucción fija para aclarar contradicciones.
+Los permisos de herramientas no dependen de que Qwen decida respetar una frase del prompt. Qwen propone una llamada estructurada, y después el arnés valida la operación y ejecuta sus propias funciones de autorización. Por ejemplo, `ask_read_permission`, `ask_write_permission` y `ask_command_permission` muestran una pregunta mediante `input()` y esperan la respuesta de la persona. Si no se aprueba, el lector, escritor o ejecutor no realiza la operación. Es un control programado en el host.
 
-Esto ayuda a precisar la analogía con `AGENTS.md`: el archivo tampoco es una ventana o un mecanismo técnico que detecte conflictos y pause automáticamente. El host de Codex incorpora las instrucciones disponibles; pedir aclaración es una conducta que el agente debe seguir. En Qwen, el arnés ahora añade esa pauta por separado del contenido de `COMPORTAMIENTO.md`. Sigue siendo una instrucción en el prompt, no una pausa determinista. Para garantizar que la tarea quede bloqueada hasta que conteste una persona, haría falta implementar detección y espera explícitas.
+La instrucción de `COMPORTAMIENTO.md` sigue otro camino: el arnés concatena una explicación fija y el texto del archivo al mensaje `system`, pero no examina la petición para detectar contradicciones ni invoca una función de pregunta. Qwen debe reconocer el conflicto semántico y decidir obedecer la pauta. En las cinco pruebas con la regla simple añadió la marca 5/5; en las cinco pruebas conflictivas no pidió aclaración (0/5). La respuesta final quedó a criterio del modelo porque no había un control de autorización equivalente en el código.
+
+Esto precisa la analogía con `AGENTS.md`: recibir instrucciones de proyecto no crea por sí mismo una ventana de confirmación ni una pausa técnica. En Qwen, garantizar que no se resuelva la tarea hasta que conteste una persona requeriría programar explícitamente esa interacción y bloquear la continuación mientras espera. La prueba de 4.3 muestra la diferencia entre un permiso impuesto por el host y una pauta textual que el modelo puede seguir o ignorar.
 
 #### Prueba corregida: instrucción fija del arnés y tres condiciones repetidas
 
