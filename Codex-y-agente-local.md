@@ -1555,11 +1555,25 @@ Las señales pueden incluir modalidad, tipo de tarea, tamaño del contexto, idio
 
 Un fallback no debe repetir sin límite ni enviar silenciosamente datos a un proveedor distinto. La ruta registra qué versión/configuración atendió cada petición, el motivo legible de la decisión y los costos visibles. Se puede hacer *shadow evaluation* con un segundo modelo sin mostrar su respuesta al usuario; esto permite comparar candidatos, pero duplica cómputo y exige revisar el tratamiento de datos. El routing se diferencia de [delegar entre agentes](#6-comunicación-y-delegación-entre-agentes): el router elige el componente para resolver la petición; el coordinador divide trabajo y combina resultados de participantes.
 
-> TODO — Código principal: implementar una política pequeña que envíe tareas a un SLM o LLM según modalidad/reglas y escale solo ante validación fallida; imponer límite de llamadas, abstención y registro de motivo sin almacenar prompts sensibles.
->
-> TODO — Recurso visual principal: árbol de routing con ramales por modalidad y dificultad, validación, escalado, fallback y salida segura.
->
-> TODO — Ejercicio principal: medir modelo único frente a cascada sobre un conjunto anotado, incluyendo costo/latencia total y falsos negativos del router.
+#### Prueba local: modelo pequeño, modelo mayor y cascada
+
+El ejercicio usa la API local de Ollama para comparar Qwen3.5:0.8b y Qwen3.5:9b. **No conecta MCP**: el arnés decide el modelo y envía el chat mediante `POST /api/chat`. El [programa del router](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/3_router_modelos.py) ejecuta tres condiciones independientes: modelo pequeño para todas las tareas, modelo mayor para todas y cascada pequeña→mayor cuando falla la comprobación.
+
+El [conjunto de ocho tareas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/3_tareas_routing.json) contiene problemas aritméticos ficticios con respuestas enteras. Para disparar el fallback de forma reproducible, el código compara la salida con la clave exacta de cada problema. **Esta clave funciona como oráculo de evaluación**; permite medir una cascada con una puerta perfecta en una tarea cerrada, pero no está disponible para validar respuestas abiertas. En un sistema real habría que diseñar un verificador independiente apropiado —por ejemplo, tests de código, esquema de salida o comprobaciones de evidencia— y mantener una ruta de abstención.
+
+La prueba se hizo una vez por tarea, con temperatura 0, contexto 2048, máximo de 96 tokens, CPU y `OLLAMA_MAX_LOADED_MODELS=1`. Las condiciones se ejecutaron agrupadas en el orden pequeño, mayor y cascada. El límite de una carga residente obliga a Ollama a cambiar de modelo durante la cascada; ese coste de carga queda incluido en su tiempo y pertenece a esta configuración concreta.
+
+| Condición | Correctas | Llamadas | Tokens generados | Tiempo total de pared |
+|---|---:|---:|---:|---:|
+| Qwen3.5:0.8b para todo | 2/8 | 8 | 70 | 17,75 s |
+| Qwen3.5:9b para todo | 5/8 | 8 | 65 | 59,86 s |
+| Cascada 0.8b→9b | 5/8 | 14 (6 escalados) | 119 | 169,39 s |
+
+El modelo pequeño acertó las dos tareas simples y falló las seis multietapa; el router escaló esas seis. El 9b corrigió tres de los fallos y también falló tres, así que la cascada terminó con la misma exactitud que usar el modelo mayor para todo. En este equipo la cascada fue más lenta y generó más tokens por los cambios alternados de modelo. Es una muestra ilustrativa de ocho tareas, no un benchmark ni evidencia de que una cascada vaya a ser mejor en otras tareas.
+
+El [JSON con respuestas, rutas y métricas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/3_resultados_routing.json) conserva el detalle por tarea. La [guía de ejecución](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/5_Herramientas_APIs_Y_MCP/README.md) explica requisitos, API utilizada y límites del ensayo.
+
+![Diagrama del router por API y la cascada entre Qwen3.5:0.8b y Qwen3.5:9b](figuras/uso-de-ia-y-agentes/5_Herramientas_APIs_Y_MCP/3_Enrutamiento_Cascada.svg)
 
 #### ⚠️ Errores frecuentes
 
@@ -1591,6 +1605,7 @@ El routing asigna cada consulta a modelos o componentes según una política; un
 |---|---|
 | [LlamaIndex: routing](https://developers.llamaindex.ai/python/framework/module_guides/querying/router/) | Enrutamiento de consultas a query engines y herramientas según el caso. |
 | [OpenAI: modelos y elección de modelos](https://developers.openai.com/api/docs/guides/model-selection) | Selección de modelo según capacidad y tarea; verificar catálogo y disponibilidad vigentes. |
+| [Ollama: Qwen3.5](https://ollama.com/library/qwen3.5) | Familia y etiquetas 0.8b/9b usadas en la demostración local. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | La petición selecciona el modelo mediante el campo `model`; interfaz usada como referencia para las llamadas directas del router. |
 | [MCP: arquitectura](https://modelcontextprotocol.io/specification/2025-11-25/architecture) | Distingue host, clientes MCP y servidores que exponen capacidades. |
 
