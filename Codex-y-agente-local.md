@@ -28,7 +28,7 @@
 
   - [4.3. COMPORTAMIENTO.md en el arnés de Qwen](#43-comportamientomd-en-el-arnés-de-qwen)
 
-  - [4.4. Descubrimiento y carga de skills en el arnés Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-qwen)
+  - [4.4. Descubrimiento y carga de skills en el arnés de Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-de-qwen)
 
   - [4.5. Pruebas y comparación de instrucciones y skills](#45-pruebas-y-comparacion-de-instrucciones-y-skills)
 
@@ -922,7 +922,7 @@ Su estructura es:
 └── SKILL.md
 ```
 
-El nombre `2-ficha-reunion` mantiene la convención numerada de recursos de este repositorio y coincide con el campo `name` del frontmatter. Para reutilizarla en Codex o Claude Code, copia la carpeta completa a la ruta de proyecto de ese host (`.agents/skills/` o `.claude/skills/`). La prueba comparativa de activación y seguimiento está documentada en el **4.5**, después de implementar en el arnés Qwen el descubrimiento y carga de skills en el 4.4.
+El nombre `2-ficha-reunion` mantiene la convención numerada de recursos de este repositorio y coincide con el campo `name` del frontmatter. Para reutilizarla en Codex o Claude Code, copia la carpeta completa a la ruta de proyecto de ese host (`.agents/skills/` o `.claude/`). La prueba comparativa de activación y seguimiento está documentada en el **4.5**, después de implementar en el arnés Qwen el descubrimiento y carga de skills en el 4.4.
 
 #### Diferencias entre instrucciones, skills, herramientas y permisos
 
@@ -1018,7 +1018,7 @@ python3 uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills/3_co
 | Confundir que la regla esté cargada con que el modelo la siga. | Verificar por separado el mensaje `system` y la respuesta. |
 | Creer que `AGENTS.md` o `COMPORTAMIENTO.md` despliegan un aviso de confirmación. | Entenderlos como instrucciones; una pregunta la genera el agente. Para bloquear la ejecución hasta recibir respuesta hace falta lógica explícita del host/arnés. |
 | Tratar la norma como un permiso o una barrera técnica. | Mantener validaciones y permisos en el arnés y el sistema operativo. |
-| Generalizar a partir de una respuesta por condición. | Consultar la matriz exploratoria repetida del 4.5 y evitar generalizar más allá de esos prompts y versiones. |
+| Generalizar a partir de una o cinco respuestas por condición. | Consultar la matriz exploratoria repetida del 4.5 y evitar generalizar más allá de esos prompts y versiones. |
 
 #### 💡 Resumen
 
@@ -1208,7 +1208,7 @@ En esta matriz, Qwen y Codex añadieron la marca 5/5 ante una regla sin conflict
 | [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Explica qué reglas persisten y cómo cada host las hace llegar al modelo. |
 | [Skills: procedimientos reutilizables](#42-skills-procedimientos-reutilizables) | Presenta la skill `2-ficha-reunion` usada como procedimiento en la prueba. |
 | [`COMPORTAMIENTO.md` en el arnés de Qwen](#43-comportamientomd-en-el-arnés-de-qwen) | Describe el cargador y la diferencia entre una pauta textual y una pausa implementada por el host. |
-| [Descubrimiento y carga de skills en el arnés Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-qwen) | Explica los eventos de catálogo, activación y lectura que registra la prueba. |
+| [Descubrimiento y carga de skills en el arnés de Qwen](#44-descubrimiento-y-carga-de-skills-en-el-arnés-de-qwen) | Explica los eventos de catálogo, activación y lectura que registra la prueba. |
 | [Permisos del agente](#31-agentes-y-arneses-conceptos-capas-y-ejemplos) | Sitúa los controles de herramientas fuera de los archivos de instrucciones y skills. |
 
 #### 📚 Fuentes
@@ -1219,7 +1219,6 @@ En esta matriz, Qwen y Codex añadieron la marca 5/5 ante una regla sin conflict
 | [OpenAI: Skills para Codex](https://developers.openai.com/codex/skills) | Rutas y mecanismos de descubrimiento/selección de skills en Codex; la traza de esta corrida se conserva en el JSON del ejercicio. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes de conversación y tool calls que utiliza el arnés local para activar la skill. |
 | [Evaluador y datos completos del 4.5](https://github.com/IvanCS-Chenfu/Agentes-de-IA/tree/main/uso-de-ia-y-agentes/Ejercicios/4_Instrucciones_De_Proyecto_Y_Skills) | Prompts, configuración observada, respuestas, trazas disponibles y criterios heurísticos de esta ejecución. |
-
 
 ### 💡 Ideas clave del apartado
 
