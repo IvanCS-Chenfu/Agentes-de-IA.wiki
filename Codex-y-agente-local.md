@@ -1538,6 +1538,8 @@ MCP normaliza el descubrimiento y la llamada entre un cliente integrado en el ho
 
 ### 5.3. Enrutamiento y cascadas entre modelos
 
+Este subapartado se relaciona con las **APIs de modelos**: el arnés decide a qué modelo enviar la petición y lo invoca por la interfaz que ofrece el runtime o proveedor. **No es una función de MCP.** MCP organiza la comunicación entre el host y servidores que exponen capacidades como tools o resources; el router de esta práctica seleccionará modelos mediante sus APIs y no conectará servidores MCP.
+
 Un producto puede tener acceso a varios modelos: un SLM rápido para tareas rutinarias, un LLM más capaz para casos difíciles, un modelo de embeddings para recuperar, un reranker para ordenar fuentes o un modelo especializado en visión/audio. Un **router** aplica una política para escoger el siguiente componente. Una **cascada** empieza con una opción económica y escala si una prueba o regla indica que la respuesta es insuficiente.
 
 #### Qué decide el router
@@ -1581,6 +1583,7 @@ El routing asigna cada consulta a modelos o componentes según una política; un
 | [Cómputo en inferencia](Uso-de-IA-y-agentes#27-modelos-de-razonamiento-y-cómputo-en-inferencia) | Algunas rutas añaden verificación o más generaciones. |
 | [Delegación multiagente](#6-comunicación-y-delegación-entre-agentes) | Contrasta seleccionar un modelo con dividir trabajo entre participantes. |
 | [Operación en producción](Evaluacion-y-automatizacion#74-observabilidad-fiabilidad-y-operación-en-producción) | Mide costos, errores y calidad de cada ruta. |
+| [MCP: clientes, servidores y capacidades](#52-mcp-clientes-servidores-y-capacidades) | Aclara que el router elige modelos mediante APIs; MCP conecta el host con servidores de capacidades y no interviene en la ruta probada. |
 
 #### 📚 Fuentes
 
@@ -1588,6 +1591,8 @@ El routing asigna cada consulta a modelos o componentes según una política; un
 |---|---|
 | [LlamaIndex: routing](https://developers.llamaindex.ai/python/framework/module_guides/querying/router/) | Enrutamiento de consultas a query engines y herramientas según el caso. |
 | [OpenAI: modelos y elección de modelos](https://developers.openai.com/api/docs/guides/model-selection) | Selección de modelo según capacidad y tarea; verificar catálogo y disponibilidad vigentes. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | La petición selecciona el modelo mediante el campo `model`; interfaz usada como referencia para las llamadas directas del router. |
+| [MCP: arquitectura](https://modelcontextprotocol.io/specification/2025-11-25/architecture) | Distingue host, clientes MCP y servidores que exponen capacidades. |
 
 ### 💡 Ideas clave del apartado
 
