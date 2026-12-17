@@ -1664,29 +1664,108 @@ Los datos enviados pueden ser texto, JSON validable, referencias a archivos, fra
 
 #### Prueba: contrato y contexto de una tarea delegada
 
-El [ejecutor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py) actúa como coordinador determinista: prepara el mensaje, llama a un analista Qwen mediante la API HTTP local de Ollama y valida algunos campos de la respuesta. La prueba no inicia un segundo agente autónomo con estado persistente ni compara dos arneses. En cada llamada, el contenido que cruza la interfaz es un mensaje `system` breve y un mensaje `user` que reúne contrato y contexto; la respuesta vuelve como texto del asistente.
+El [ejecutor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py) actúa como coordinador determinista: prepara el mensaje, llama a un analista Qwen mediante la API HTTP local de Ollama, recibe el texto de respuesta y valida algunos campos. Aquí “analista” es un rol representado por la instrucción y el modelo; la prueba no inicia un segundo agente autónomo con estado persistente, no compara dos arneses y no implementa herramientas para Qwen.
 
-El conjunto [sintético](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_casos_contrato.json) representa una reunión del proyecto ficticio Faro. El programa compara tres condiciones:
+La llamada es síncrona. Python envía la petición `POST /api/chat` a `127.0.0.1:11434` y espera hasta que Ollama termina la generación. En cada condición se manda una petición nueva con dos mensajes: `system`, que contiene la regla fija de usar solo la información recibida, y `user`, que contiene el contrato seguido del contexto. Ollama devuelve un mensaje `assistant` y métricas de la petición. El programa no reenvía historial previo: `keep_alive=5m` mantiene el modelo cargado en Ollama un rato, pero no conserva la conversación como memoria del analista.
 
-| Condición | Qué cambia | Qué comprueba el coordinador |
+La forma resumida de la petición es:
+
+```json
+{
+  "model": "qwen3.5:0.8b",
+  "messages": [
+    {"role": "system", "content": "Usa solo la información recibida; no afirmes hechos ausentes."},
+    {"role": "user", "content": "ENCARGO DEL COORDINADOR\n[contrato]\n\nCONTEXTO RECIBIDO\n[datos JSON de la minuta]"}
+  ],
+  "stream": false,
+  "think": false,
+  "options": {
+    "temperature": 0,
+    "num_ctx": 2048,
+    "num_predict": 192,
+    "seed": 61
+  }
+}
+```
+
+En la prueba real, el texto `[contrato]` se sustituye por el encargo de una condición y `[datos JSON de la minuta]` por el contexto que le corresponde. Es una sola petición de chat: `system`, `user` y `assistant` son roles de mensaje de la API, no nombres de tres agentes. El coordinador es el cliente Python; el modelo genera la respuesta; el runtime Ollama transporta la petición y devuelve la respuesta.
+
+Por ejemplo, el mensaje del usuario para el caso completo lleva el contrato que nombra `status`, `actions`, `questions` y los campos `id`, `action`, `owner` y `due`, seguido de este contexto:
+
+```json
+{
+  "meeting_notes": [
+    "Lucía enviará el borrador del presupuesto el 20 de diciembre de 2026.",
+    "Marcos revisará el borrador antes del 22 de diciembre de 2026."
+  ],
+  "project": "Faro",
+  "note_id": "MINUTA-FARO-01"
+}
+```
+
+La respuesta del analista vuelve en `message.content` como texto. En los dos casos con contrato estructurado, Python analiza el texto como un objeto JSON; no se usa el parámetro `format` ni una decodificación restringida. Por tanto, solicitar JSON en el contrato sigue siendo una instrucción al modelo y el parser comprueba después lo que efectivamente devolvió.
+
+##### Qué hace el programa
+
+| Paso o función | Trabajo que realiza | Qué queda registrado o comprobado |
 |---|---|---|
-| Contrato y contexto completos | Se especifican objetivo, límites, campos de salida y aceptación; la minuta identifica las dos acciones. | JSON, estado, identificadores, responsables, fechas y resumen de cada acción. |
-| Contexto incompleto | El contrato pide identificar la acción y el campo que falta; la minuta no da el nombre de quien revisa. | Que el analista conserve la acción conocida, marque `A2.owner` como ausente y no invente un nombre. |
-| Contrato vago | Se pide “hacer seguimiento” sin definir formato, límites ni aceptación. | La salida se conserva, pero no se juzga con un esquema que nunca se comunicó. |
+| `load_cases` | Lee `1_casos_contrato.json` y comprueba su versión de esquema y que haya tres condiciones con IDs únicos. | La entrada inválida se rechaza antes de contactar con Ollama. |
+| `build_message` | Elige el contexto común o el `context_override` de la condición y lo serializa como JSON legible. Lo concatena bajo las etiquetas `ENCARGO DEL COORDINADOR` y `CONTEXTO RECIBIDO`. | El contrato y los datos efectivos quedan visibles en cada traza; la clave de revisión no se añade al prompt. |
+| `OllamaClient.generate` | Envía `system` y `user` a `/api/chat`, con streaming desactivado y parámetros fijos. | Guarda texto, modelo informado, duración de pared, tiempos/duraciones que devuelve la API y conteos de tokens de entrada/salida. |
+| `parse_json_object` | Intenta analizar la respuesta completa como un objeto JSON; no extrae ni repara JSON rodeado de prosa. | Permite separar formato parseable de respuesta libre o incompleta. |
+| `score` | Aplica comprobaciones deterministas a los dos contratos estructurados. En el contrato vago registra que la evaluación contractual no aplica. | En el caso completo verifica JSON, `ready`, IDs, responsables, fechas y claves superiores; busca los prefijos `envi` + `presupuesto` para A1 y `revis` + `borrador` para A2, y cuenta palabras con `split()` para el límite de seis. En el caso incompleto busca `A2`/`owner`, comprueba que no se asigna a A2 un nombre inventado y que A1 sigue presente. Son reglas pequeñas, no comprensión semántica general. |
+| `run` y `main` | Ejecutan una llamada por condición, guardan la petición y respuesta con la configuración en el JSON de resultados. | Para repetir, ejecuta `--self-check` y después el programa; no descarga modelos ni permite un `base-url` remoto. |
 
-La [traza de resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) registra mensajes, respuestas, configuración y métricas de Ollama. Se ejecutó una llamada por condición con `qwen3.5:0.8b`, Ollama 0.40.21, CPU, temperatura 0, contexto 2048 y límite de 192 tokens. Las respuestas duraron 16,42 s, 8,35 s y 28,30 s, respectivamente; una muestra por condición no permite comparar latencias ni generalizar calidad.
+`--self-check` utiliza un cliente falso para probar las tres condiciones, el parser, el formato de resultados y el rechazo de endpoints que no sean loopback. Pasa sin iniciar Ollama ni generar respuestas de modelo. Para la ejecución real hacen falta Python y un Ollama local con `qwen3.5:0.8b` ya disponible. El programa comprueba `/api/version` y `/api/tags` antes de enviar las tres peticiones.
 
-| Condición | Observación de esta ejecución |
-|---|---|
-| Contrato completo | Devolvió JSON parseable, `ready`, responsables y fechas correctos, y las claves de nivel superior esperadas. El segundo resumen excedió el límite de seis palabras, por lo que la salida no cumplió todo el contrato. |
-| Contexto incompleto | Devolvió `needs_clarification` y no inventó un nombre, pero marcó `A1.owner` como ausente y omitió la acción de Lucía. No identificó la carencia real `A2.owner`. |
-| Contrato vago | Produjo prosa, añadió que habría que comprobar unos “documentos de referencia” que no aparecen en la minuta y agotó el límite de salida. Sin formato ni criterio comunicado, solo cabe revisar manualmente esas observaciones; el límite también truncó la respuesta. |
+El cliente restringe la dirección base a HTTP en loopback (`127.0.0.1`, `localhost` o `::1`), y el modelo debe aparecer en el catálogo local de Ollama. Las peticiones contienen solamente la minuta ficticia y las instrucciones de cada caso; el programa no descarga pesos ni envía claves de evaluación. No se ofrece ninguna herramienta al modelo: la única salida que vuelve es texto.
 
-El resultado ilustra dos capas distintas de aceptación: el arnés puede comprobar formato y campos, pero debe revisar si la evidencia corresponde a la tarea. También muestra que un agente puede anunciar que necesita aclaración y aun así identificar mal qué dato falta. Una llamada local con modelo pequeño y una sola tarea es una demostración didáctica, no un benchmark ni una prueba de cómo se comportan todos los agentes.
+##### Condiciones y contrato enviado
+
+El conjunto [sintético](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_casos_contrato.json) representa una reunión del proyecto ficticio Faro. El programa llama al mismo alias de modelo una vez por caso. La respuesta anterior no se incluye en el siguiente prompt, por lo que las condiciones son peticiones independientes.
+
+| Condición | Contrato y contexto que recibe | Criterio del coordinador |
+|---|---|---|
+| `contrato_completo` | Pide extraer dos acciones de una minuta que identifica a Lucía y Marcos, con objetivo, límites, claves JSON, IDs, fechas y resumen de hasta seis palabras. | JSON parseable, estado `ready`, acciones A1/A2, responsables/fechas esperados, resumen relacionado con la nota y claves de nivel superior exactas. |
+| `contexto_incompleto` | Pide `needs_clarification` y un campo `unresolved`. La segunda nota dice que una persona revisará antes del 22, pero no proporciona su nombre. | Mantener la acción completa A1, omitir la acción incompleta A2, indicar `A2.owner` en `unresolved` y no inventar un nombre. |
+| `contrato_incompleto` | Pasa la minuta completa, pero solo pide “haz seguimiento” y “prepara lo que haga falta”. No define límites, estructura ni aceptación. | Se guarda la salida; no se puntúa contra un esquema que no fue enviado. Se revisan manualmente utilidad y afirmaciones no respaldadas. |
+
+La condición de contexto ausente incorpora un campo de salida `unresolved` para poder expresar qué falta. Por ello, entre las dos condiciones estructuradas cambian tanto el contexto como parte del contrato de salida; la comparación enseña un caso práctico, pero no aísla solo el efecto de quitar una línea de contexto.
+
+##### Resultados de la ejecución
+
+La [traza completa](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) conserva literalmente las peticiones y respuestas, parámetros y conteos de tokens. Se ejecutó una llamada por condición con Qwen3.5:0.8b, Ollama 0.40.21 sobre CPU, temperatura 0, contexto 2048, `think=false` y máximo 192 tokens.
+
+| Condición | Tokens de entrada/salida | Duración de pared | Resultado comprobado |
+|---|---:|---:|---|
+| Contrato completo | 258 / 152 | 16,423 s | JSON parseable, estado, IDs, responsables, fechas y claves superiores correctos (5 de 6 comprobaciones booleanas). El resumen de A2 superó seis palabras; esa comprobación falló. |
+| Contexto incompleto | 310 / 77 | 8,351 s | JSON parseable, `needs_clarification` y ningún nombre inventado. Señaló A1 con el campo `nombre_responsable`, omitió la acción conocida de Lucía y no detectó A2.owner (3 de 5 comprobaciones verdaderas). |
+| Contrato vago | 172 / 192 | 28,297 s | Respondió en prosa; añadió “documentos de referencia”, que no figuran en la entrada, y alcanzó el límite de salida. No se asigna una puntuación de formato o aceptación. |
+
+Los conteos y duraciones son los campos informados por Ollama para esta ejecución; varían con la longitud generada y no son una comparación de rendimiento. Un cumplimiento parcial en las comprobaciones tampoco equivale a un porcentaje de calidad: son criterios concretos, pequeños y de distinta importancia. La condición completa cumple cinco de seis checks mecánicos, pero eso no se interpreta como “83 % de calidad”.
+
+La respuesta del segundo caso ilustra el fallo principal. El analista sí expresa una necesidad de aclaración, pero apunta al registro equivocado:
+
+```json
+{
+  "status": "needs_clarification",
+  "actions": [],
+  "unresolved": [
+    {"id": "A1", "field": "nombre_responsable", "reason": "El nombre no figura en la minuta"}
+  ],
+  "questions": []
+}
+```
+
+El coordinador puede comprobar que no se inventó un nombre, pero al comparar con la minuta también detecta que Lucía y la acción A1 sí estaban especificadas. La forma JSON válida no vuelve verdadera la interpretación.
+
+La salida vago no recibió una rúbrica estructurada. En ella, el modelo redactó una explicación y propuso revisar unos documentos de referencia ausentes del contexto; el texto completo se corta al llegar a 192 tokens. Esta condición sirve para discutir ambigüedad y necesidad de definir aceptación, no para calcular una puntuación comparable con las otras dos.
+
+La prueba se diseñó para ejecutarse con una carga local reducida tras una ejecución más lenta con Qwen 9B. Una respuesta por condición, un modelo pequeño y una minuta sintética dan una demostración didáctica, no un benchmark ni una tasa general de cumplimiento. Las llamadas duraron 8–28 segundos en esta configuración, pero no se deben extrapolar a otro hardware/modelo/runtime. Tampoco prueban memoria compartida, comunicación asíncrona, trabajo en segundo plano, paralelismo o interacción entre procesos: esos patrones se probarán en 6.2–6.4.
 
 ![Campos que el coordinador transmite al analista y retorno de resultado o dato ausente](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_Contrato_Tarea.svg)
 
-El diagrama resume el contrato de un mensaje. Esta prueba transmite el contexto dentro de la propia petición; no implementa memoria compartida, referencias consultables, canales asíncronos ni procesos separados. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) propone revisar cada parte del contrato con el código.
+El diagrama resume qué campos lleva la delegación y qué puede volver. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) permite ejecutarlo y analizar las tres trazas. La API y las opciones de la llamada están descritas en la [documentación de chat de Ollama](https://docs.ollama.com/api/chat).
 
 #### ⚠️ Errores frecuentes
 
