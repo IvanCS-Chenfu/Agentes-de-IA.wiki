@@ -42,9 +42,15 @@
 
 - [6. Comunicación y delegación entre agentes](#6-comunicación-y-delegación-entre-agentes)
 
-  - [6.1. Roles, mensajes, estado y síntesis](#61-roles-mensajes-estado-y-síntesis)
+  - [6.1. Roles, tareas y contratos de comunicación](#61-roles-tareas-y-contratos-de-comunicación)
 
-  - [6.2. Construir una colaboración local y medir su coste](#62-construir-una-colaboración-local-y-medir-su-coste)
+  - [6.2. Estructuras de coordinación y control](#62-estructuras-de-coordinación-y-control)
+
+  - [6.3. Ejecución secuencial, asíncrona y paralela](#63-ejecución-secuencial-asíncrona-y-paralela)
+
+  - [6.4. Estado, arneses y canales de comunicación](#64-estado-arneses-y-canales-de-comunicación)
+
+  - [6.5. Construir y evaluar una colaboración](#65-construir-y-evaluar-una-colaboración)
 
 ## 3. Del modelo al agente: arnés, herramientas y cambios
 
