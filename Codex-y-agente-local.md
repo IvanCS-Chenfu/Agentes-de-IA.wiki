@@ -2110,9 +2110,54 @@ La rúbrica debe medir el resultado de la tarea y el proceso: exactitud/evidenci
 
 Si la colaboración modifica código, Git worktrees puede dar a cada proceso un checkout vinculado al mismo repositorio. Los archivos quedan separados por directorio, pero las ramas y commits pertenecen al repositorio compartido; el mecanismo no evita conflictos semánticos ni sustituye revisión de diffs, pruebas e integración. Para tareas solo de análisis, worktrees no aportan valor.
 
-> TODO — Código integrador: ejecutar una tarea sintética como agente único y con el patrón seleccionado a partir de las pruebas de 6.2–6.4; conservar condiciones, mensajes, resultados, tiempos, errores y métricas disponibles. Incluir validación de la síntesis frente a las fuentes.
->
-> TODO — Tabla de resultados: comparar condiciones con una rúbrica común y separar hallazgos observados de interpretación; incluir limitaciones y cualquier condición que no resulte equivalente. Crear una gráfica solo si las mediciones repetidas permiten una comparación legible.
+##### Prueba: ¿compensa dividir el análisis?
+
+El caso sintético pide decidir si se puede cerrar un incidente de respaldo. La evidencia incluye un respaldo actual verificado (`E1`), un checksum actual aún no registrado (`E2`) y una nota antigua de checksum correcto para otra instantánea (`E3`). La regla es común a ambas condiciones: solo se recomienda `GO` si el respaldo y el checksum de la instantánea actual están verificados; si no, `HOLD`.
+
+El [evaluador](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_evaluar_colaboracion.py) contrasta una llamada individual, que recibe las tres fuentes, con dos especialistas secuenciales: respaldo recibe `E1`; integridad recibe `E2` y `E3`. Ambos caminos deben producir el mismo esquema de seis campos y pasan por el mismo validador y la misma regla programada; el coordinador no añade una tercera llamada de modelo. El programa planea tres repeticiones emparejadas, usa el mismo Qwen local y no inicia solicitudes en paralelo.
+
+El paquete y la respuesta esperada están en [`5_caso_colaboracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_caso_colaboracion.json). El [self-check](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_evaluar_colaboracion.py) sin modelo comprueba la rúbrica común, la decisión `HOLD`, referencias inválidas, tipos erróneos y JSON malformado.
+
+##### Resultado de las tres repeticiones
+
+Se usó Qwen3.5:0.8b con Ollama 0.40.21 en CPU, temperatura 0, contexto 2048 y máximo de 160 tokens por llamada. Se hicieron nueve peticiones en serie, con seeds 61–63 y orden alternado. Al iniciar, el host reportaba 5,34 GiB disponibles; Ollama se detuvo al acabar.
+
+| Condición | Exactitud de los seis hechos | Contrato aceptado | Decisión automática | Llamadas |
+|---|---:|---:|---|---:|
+| Agente individual | 0/6 en cada repetición | 0/3 | `NEEDS_REVIEW` en 3/3 | 3 |
+| Dos especialistas + regla común | 6/6 en cada repetición al analizar el contenido | 0/3: integridad añadió fences Markdown | `NEEDS_REVIEW` en 3/3 | 6 |
+
+El agente individual intercambió los hallazgos: marcó el respaldo como falso con `E2`, el checksum como verdadero con la nota antigua `E3` y no detectó el conflicto. Además, puso `null` en `stale_evidence_id`, aunque el contrato exigía un ID de evidencia.
+
+Los especialistas identificaron correctamente los seis campos en las tres repeticiones: respaldo verificado (`E1`), checksum actual no registrado (`E2`) y nota antigua de otra instantánea (`E3`). El especialista de integridad, sin embargo, devolvió su JSON dentro de un bloque Markdown pese a la instrucción de no usarlo. El evaluador analiza el bloque para medir el contenido, pero conserva la infracción de formato y no acepta la síntesis. Así se distinguen exactitud semántica y cumplimiento del contrato.
+
+Las dos condiciones repitieron exactamente la misma salida en las tres seeds. El agente individual usó 1.047 tokens de entrada y 198 de salida; el equipo, 1.347 de entrada y 234 de salida. El equipo hizo el doble de llamadas y extrajo mejor la evidencia, pero tampoco produjo un resultado aceptable automáticamente.
+
+El tiempo acumulado fue 11,839 s para el agente individual y 9,992 s para el equipo. No es una comparación limpia: la primera llamada individual incluyó 7,272 s de carga del modelo; el equipo se ejecutó con el modelo ya caliente. Son tres repeticiones de un único caso sintético, no un benchmark ni una conclusión general sobre multiagentes.
+
+##### Cómo ejecutar y recorrer el código
+
+Desde la raíz de `repo/`, Python estándar y un Ollama local con Qwen3.5:0.8b ya instalado:
+
+```bash
+python3 -m py_compile uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_evaluar_colaboracion.py
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_evaluar_colaboracion.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_evaluar_colaboracion.py --live
+```
+
+El programa no descarga modelos, solo admite Ollama en loopback y en Linux exige 3 GiB de `MemAvailable`. Limita la ejecución a tres repeticiones y nueve llamadas secuenciales. `--reanalyze` recalcula las puntuaciones desde los prompts y respuestas guardados, sin contactar Ollama.
+
+| Función | Responsabilidad |
+|---|---|
+| `prompt_for_single` / `prompt_for_specialist` | Presentan las mismas fuentes completas o distribuidas según el rol. |
+| `evaluate_single` / `evaluate_team` | Evalúan campos, referencias de evidencia y cumplimiento de formato por separado. |
+| `apply_rule` | Aplica el mismo gate a ambas condiciones; contrato inválido produce `NEEDS_REVIEW`. |
+| `run_live` | Intercala condiciones y guarda mensajes, tokens, tiempos y resultados. |
+| `--reanalyze` | Vuelve a puntuar salidas capturadas; puede leer fences para diagnóstico sin aceptarlas como formato válido. |
+
+Los resultados íntegros están en [`5_resultados_colaboracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_resultados_colaboracion.json). La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) describe la ejecución y sus límites.
+
+![Flujo de agente individual y de dos especialistas secuenciales con una rúbrica y regla de decisión compartidas](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_Individual_Vs_Colaboracion.svg)
 
 #### ⚠️ Errores frecuentes
 
