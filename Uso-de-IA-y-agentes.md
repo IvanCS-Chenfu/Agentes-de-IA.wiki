@@ -89,9 +89,15 @@ El modelo de trabajo se eligió en 1.3: Qwen3.5 9B con Ollama, probado en el equ
 
 - [6. Comunicación y delegación entre agentes](Codex-y-agente-local#6-comunicación-y-delegación-entre-agentes)
 
-  - [6.1. Roles, mensajes, estado y síntesis](Codex-y-agente-local#61-roles-mensajes-estado-y-síntesis)
+  - [6.1. Roles, tareas y contratos de comunicación](Codex-y-agente-local#61-roles-tareas-y-contratos-de-comunicación)
 
-  - [6.2. Construir una colaboración local y medir su coste](Codex-y-agente-local#62-construir-una-colaboración-local-y-medir-su-coste)
+  - [6.2. Estructuras de coordinación y control](Codex-y-agente-local#62-estructuras-de-coordinación-y-control)
+
+  - [6.3. Ejecución secuencial, asíncrona y paralela](Codex-y-agente-local#63-ejecución-secuencial-asíncrona-y-paralela)
+
+  - [6.4. Estado, arneses y canales de comunicación](Codex-y-agente-local#64-estado-arneses-y-canales-de-comunicación)
+
+  - [6.5. Construir y evaluar una colaboración](Codex-y-agente-local#65-construir-y-evaluar-una-colaboración)
 
 - [7. Evaluación, límites y seguridad](Evaluacion-y-automatizacion#7-evaluación-límites-y-seguridad)
 
@@ -1382,7 +1388,7 @@ Un resumen compacto cambia la información que se presenta al modelo; una caché
 
 Añadir información puede ayudar si aporta evidencia, pero no garantiza una respuesta más precisa. En tareas y modelos estudiados, la recuperación puede variar según la posición de la evidencia: algunos resultados empeoran cuando el pasaje relevante queda en medio de un contexto largo. Este fenómeno no implica que todos los modelos fallen siempre ni que cualquier contexto amplio sea perjudicial; depende de la tarea, el modelo y la organización de la entrada.
 
-Un subagente puede buscar en una parte delimitada del material y devolver hallazgos con sus fuentes. Su contexto separado puede mantener cada búsqueda más enfocada; aquí «su memoria» significa el contexto de trabajo de esa tarea, no una memoria persistente que conserve automáticamente entre sesiones. El agente principal aún debe revisar y combinar los resultados. Eso es una estrategia de reparto de trabajo y contexto, no una caché ni una mejora de precisión garantizada. En [6.1, roles y mensajes](Codex-y-agente-local#61-roles-mensajes-estado-y-síntesis) se explicará el traspaso de contexto; la comparación de agente único y delegado se probará en [6.2](Codex-y-agente-local#62-construir-una-colaboración-local-y-medir-su-coste), incluyendo exactitud, evidencia y coste.
+Un subagente puede buscar en una parte delimitada del material y devolver hallazgos con sus fuentes. Su contexto separado puede mantener cada búsqueda más enfocada; aquí «su memoria» significa el contexto de trabajo de esa tarea, no una memoria persistente que conserve automáticamente entre sesiones. El agente principal aún debe revisar y combinar los resultados. Eso es una estrategia de reparto de trabajo y contexto, no una caché ni una mejora de precisión garantizada. En [6.1, roles y contratos](Codex-y-agente-local#61-roles-tareas-y-contratos-de-comunicación) se explicará el traspaso de contexto; la comparación de agente único y delegado se probará en [6.5](Codex-y-agente-local#65-construir-y-evaluar-una-colaboración), incluyendo exactitud, evidencia y coste.
 
 #### Prueba local: historial, posición, caché y resumen
 
@@ -1412,7 +1418,7 @@ Qwen generó el resumen desde el historial completo en 61,210 segundos (897 toke
 
 El RSS máximo muestreado de los procesos Ollama visibles osciló entre 6868 y 7647 MiB; la memoria global disponible mínima estuvo entre 1078 y 1984 MiB y el swap usado máximo entre 2815 y 4079 MiB. Son muestras del sistema y del proceso en este orden de ejecución; **no aíslan la memoria de la KV cache** ni permiten atribuir el aumento a un único mecanismo. El JSON conserva cada muestra y las métricas de API.
 
-La comparación multiagente no se hace en este subapartado: queda para [6.2, donde se medirá la colaboración local](Codex-y-agente-local#62-construir-una-colaboración-local-y-medir-su-coste), frente a una línea base de agente único. Allí se comprobará si dividir la búsqueda mejora evidencia y respuesta lo suficiente para compensar llamadas y coordinación.
+La comparación multiagente no se hace en este subapartado: queda para [6.5, donde se medirá la colaboración local](Codex-y-agente-local#65-construir-y-evaluar-una-colaboración), frente a una línea base de agente único. Allí se comprobará si dividir la búsqueda mejora evidencia y respuesta lo suficiente para compensar llamadas y coordinación.
 
 - [Código ejecutable](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/4_medicion_compactacion_cache.py).
 - [Conversación ficticia usada como entrada](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/2_Prompts_Tokens_Y_Ventana_De_Contexto/4_conversacion_sintetica.json).
@@ -1442,8 +1448,8 @@ La ventana es un límite; la compactación cambia qué historial se envía; la c
 | [Tokens](#22-tokens-y-tokenización) | Permiten expresar longitud de entradas y presupuestos. |
 | [Memoria de inferencia y Kimi K3](#14-memoria-de-inferencia-cuantización-y-carga-desde-disco) | Separa memoria para pesos de memoria para KV cache. |
 | [Contexto gestionado](#23-ventana-de-contexto-frente-a-contexto-gestionado) | Explica quién selecciona, recupera o resume información. |
-| [Roles y mensajes entre agentes](Codex-y-agente-local#61-roles-mensajes-estado-y-síntesis) | Explica cómo limitar el contexto delegado y verificar lo que vuelve. |
-| [Prueba de colaboración local](Codex-y-agente-local#62-construir-una-colaboración-local-y-medir-su-coste) | Comparará la búsqueda delegada con el agente único y medirá su coste. |
+| [Roles y contratos entre agentes](Codex-y-agente-local#61-roles-tareas-y-contratos-de-comunicación) | Explica cómo limitar el contexto delegado y verificar lo que vuelve. |
+| [Evaluación de la colaboración](Codex-y-agente-local#65-construir-y-evaluar-una-colaboración) | Comparará la búsqueda delegada con el agente único y medirá su coste. |
 
 #### 📚 Fuentes
 

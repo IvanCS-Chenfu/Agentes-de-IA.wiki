@@ -111,7 +111,7 @@ La comparación conserva tareas y criterios, registra la configuración de cada 
 | Contenido | Relación |
 |---|---|
 | [Elección del entorno local](Uso-de-IA-y-agentes#13-elegir-instalar-y-comprobar-la-base-local) | Define la instalación y la prueba base. |
-| [Comunicación entre agentes](Codex-y-agente-local#61-roles-mensajes-estado-y-síntesis) | Permite medir si la coordinación compensa. |
+| [Comunicación entre agentes](Codex-y-agente-local#65-construir-y-evaluar-una-colaboración) | Permite medir si la coordinación compensa. |
 | [Trabajo Final](#trabajo-final--construir-y-evaluar-un-agente-local-por-etapas) | Reúne pruebas y decisiones en un informe. |
 
 #### 📚 Fuentes

@@ -1618,111 +1618,243 @@ El routing asigna cada consulta a modelos o componentes según una política; un
 
 ## 6. Comunicación y delegación entre agentes
 
-¿Cuándo conviene dividir un trabajo y qué deben intercambiar sus partes? Varios prompts a un modelo no forman necesariamente un sistema multiagente: hace falta coordinación explícita, tareas acotadas, mensajes/resultados y una política para sintetizar y verificar. Construiremos una versión local para observar todo el flujo.
+¿Cómo se reparten una tarea los agentes y qué mecanismos conectan su trabajo? La colaboración tiene varias dimensiones: el contrato indica qué se delega; la orquestación determina quién dirige y sintetiza; la ejecución define si se espera, se continúa en segundo plano o se trabaja en paralelo; y el canal determina dónde queda el estado y cómo circulan los datos. Estos ejes se pueden combinar, por lo que las pruebas del apartado aislarán patrones representativos en vez de intentar cubrir todas sus combinaciones.
 
 ### 🧠 Mapa del apartado
 
 ```mermaid
 flowchart LR
-    U["Tarea principal"] --> C["Coordinador divide"]
-    C --> A["Agente analista"]
-    C --> R["Agente revisor"]
-    A --> C
-    R --> C
-    C --> V["Síntesis y verificación"]
-    click C "#61-roles-mensajes-estado-y-síntesis" "Definir coordinación"
-    click A "#62-construir-una-colaboración-local-y-medir-su-coste" "Ejecutar roles"
-    click R "#62-construir-una-colaboración-local-y-medir-su-coste" "Revisar resultado"
-    click V "#62-construir-una-colaboración-local-y-medir-su-coste" "Medir y sintetizar"
+    A["1. Contratos y contexto"] --> B["2. Control y coordinación"]
+    B --> C["3. Secuencial, async y paralelo"]
+    C --> D["4. Estado, arneses y canales"]
+    D --> E["5. Integración y evaluación"]
+    A --> E
+    B --> E
+    C --> E
+    click A "#61-roles-tareas-y-contratos-de-comunicación" "Definir encargos y resultados"
+    click B "#62-estructuras-de-coordinación-y-control" "Elegir quién conserva el control"
+    click C "#63-ejecución-secuencial-asíncrona-y-paralela" "Comparar cuándo se ejecutan"
+    click D "#64-estado-arneses-y-canales-de-comunicación" "Comparar estado y transporte"
+    click E "#65-construir-y-evaluar-una-colaboración" "Integrar y medir"
 ```
 
-### 6.1. Roles, mensajes, estado y síntesis
+### 6.1. Roles, tareas y contratos de comunicación
 
-En un flujo coordinado, una tarea principal se divide en encargos que pueden ejecutarse con independencia suficiente. Cada agente recibe una pregunta delimitada, el contexto necesario, herramientas explícitas y un formato de resultado. Un coordinador recoge las respuestas, gestiona errores o conflictos y produce una síntesis que debe verificar.
+La delegación comienza al convertir parte del objetivo en un encargo que otro agente pueda completar. El rol describe para qué se convoca a ese participante; el contrato concreta qué debe hacer en esta tarea. “Revisa el análisis” es un rol vago como encargo. “Comprueba si cada afirmación de esta lista aparece respaldada por una cita de los documentos adjuntos y devuelve los identificadores de las citas; no añadas afirmaciones nuevas” acota la tarea y su resultado.
 
-Los canales de comunicación pueden ser mensajes directos, resultados de tareas o estado compartido. El diseño debe controlar quién conoce qué información, si varios participantes modifican los mismos archivos, cuándo espera el coordinador y qué hace si una respuesta falta o contradice otra. Compartir todo el contexto aumenta costo y puede exponer datos innecesarios; compartir demasiado poco produce respuestas fuera de alcance.
+Un contrato suele especificar:
 
-**Subagente**, **agente en segundo plano** y **agente paralelo** describen aspectos relacionados, pero no idénticos. Un subagente es un participante al que otro agente delega una subtarea; “en segundo plano” indica que el trabajo puede continuar sin bloquear la interacción principal; “paralelo” indica concurrencia entre trabajos independientes. Un sistema puede ofrecer una de estas funciones sin las otras. En todas se necesitan tareas delimitadas, contexto mínimo, límites de recursos y revisión del resultado.
+| Campo | Qué aclara | Ejemplo para un agente revisor |
+|---|---|---|
+| Objetivo y límites | Qué resolver y qué queda fuera. | Comprobar respaldo; no volver a investigar el tema. |
+| Entrada y contexto | Qué datos recibe y de dónde proceden. | Lista de afirmaciones y fragmentos identificados `D1`–`D4`. |
+| Herramientas y permisos | Qué acciones puede realizar. | Solo leer los fragmentos recibidos. |
+| Salida | Qué estructura se espera. | Para cada afirmación: `id`, `estado`, `evidencia` y `duda`. |
+| Criterio de aceptación | Cómo decide el coordinador si el resultado sirve. | Cada evidencia debe apuntar a un fragmento; las dudas quedan explícitas. |
 
-Un caso sencillo consiste en pedir a un rol que localice afirmaciones en una colección de notas y a otro que revise si cada afirmación tiene evidencia. La prueba de agente único sirve de referencia. Codex se evaluará según las funciones de delegación que estén disponibles en la experiencia concreta; no asumiremos que la extensión IDE use la misma arquitectura que un ejemplo de Agents API.
+La tarea, los mensajes y el resultado pertenecen al flujo de trabajo; el contexto persistente puede residir además en una sesión, una base de estado o archivos. El sistema debe decidir qué pasa al agente como contenido y qué se ofrece como referencia que pueda consultar con una herramienta. Compartir una ruta no concede por sí solo acceso al archivo, y disponer de acceso no implica que el agente haya leído su contenido.
 
-La delegación también puede dirigir una tarea al participante que sí dispone del procedimiento o la herramienta necesarios. El coordinador debe comprobar esa capacidad antes de asignar el trabajo y declarar qué contexto, permisos y resultado espera. Una skill no se “transfiere” automáticamente entre agentes: cada entorno debe descubrirla o recibir sus instrucciones, y las herramientas siguen sujetas a los permisos de su propio ejecutor.
+Los datos enviados pueden ser texto, JSON validable, referencias a archivos, fragmentos multimodales o identificadores de tarea. Conviene pasar solo lo necesario, preservar procedencia y distinguir instrucciones confiables de datos examinados. Un resultado estructurado facilita validación mecánica, pero no prueba que su contenido sea verdadero.
 
-> TODO — Código principal: diseñar un pequeño intercambio de mensajes con dos roles (analizar y revisar), tareas delimitadas, esquema de resultado y registro de síntesis; compararlo con la ejecución individual y las funciones de delegación visibles en Codex.
+> TODO — Ejercicio: redactar un contrato JSON para el agente analista y otro para el revisor, después completar uno con contexto ausente y detectar por qué la salida no puede aceptarse.
 >
-> TODO — Recurso visual principal: mostrar qué contexto recibe cada rol, qué devuelve y cómo el coordinador resuelve una discrepancia antes de responder.
+> TODO — Diagrama: mostrar cómo se separan objetivo, contexto, herramientas/permisos, salida y criterio de aceptación en un mensaje de delegación.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Crear subagentes para trabajo secuencial o trivial. | Probar primero un agente y delegar solo tareas independientes que justifiquen el costo. |
-| Dar a cada rol un objetivo vago. | Definir pregunta, límites, evidencia esperada y formato de salida. |
-| Combinar respuestas sin comprobar contradicciones. | Mantener fuentes/resultados y verificar síntesis contra la entrada original. |
-| Suponer que agentes separados tienen memoria compartida. | Declarar explícitamente qué estado se transmite y cómo. |
+| Pasar solo una pregunta breve y omitir restricciones o datos necesarios. | Incluir entradas, límites y criterios de aceptación; hacer que el agente indique qué falta. |
+| Esperar que el agente conozca el historial o los archivos del coordinador. | Pasar el contexto pertinente o una referencia accesible y comprobable. |
+| Aceptar JSON válido como prueba de una conclusión correcta. | Validar estructura y contenido contra evidencia independiente. |
+| Copiar toda la conversación al subagente. | Filtrar el contexto por relevancia y necesidad de acceso. |
 
 #### 💡 Resumen
 
-La colaboración requiere coordinación programada y contratos claros. Subagentes aportan roles, segundo plano describe cuándo puede seguir el trabajo y paralelo cuándo concurren subtareas independientes. Un agente principal recoge resultados, maneja errores y verifica la síntesis.
+Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una salida que el coordinador pueda revisar. El formato estructurado ayuda a comprobar forma y procedencia, pero no sustituye la verificación semántica.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Comparación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Mide el costo y la calidad respecto a un agente individual. |
-| [Contexto gestionado](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Explica cómo se prepara y acota el contexto de cada rol. |
+| [Ventana de contexto frente a contexto gestionado](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Explica por qué el arnés decide qué historial y datos entran en cada petición. |
+| [Salida estructurada](Uso-de-IA-y-agentes#25-generación-parámetros-y-salidas-estructuradas) | Presenta formatos que ayudan a validar la forma de una salida. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Delegación, contexto independiente, comunicación y síntesis; advierte que coordinación también tiene costo. |
-| [OpenAI Agents: orchestration and handoffs](https://developers.openai.com/api/docs/guides/agents/orchestration) | Distingue delegación con transferencia de control y agentes como herramientas. |
-| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/agents-api/multi-agent) | Describe subagentes con contexto separado y tareas que pueden ejecutarse en paralelo. |
+| [OpenAI: definición de agentes](https://developers.openai.com/api/docs/guides/agents/define-agents) | Instrucciones, modelo, herramientas y tipo de salida como partes configurables del agente. |
+| [LangGraph: diseñar estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Estado explícito compartido entre pasos y separación entre datos almacenados y prompts formateados. |
 
-### 6.2. Construir una colaboración local y medir su coste
+### 6.2. Estructuras de coordinación y control
 
-El prototipo local partirá del mismo runtime y modelo elegidos en el apartado 1. Para el aprendizaje, dos roles pueden ser dos instancias del mismo modelo con instrucciones y contextos distintos; no se debe confundir separación de rol con diversidad de capacidad. El coordinador decide tareas, invoca cada participante, persiste resultados y entrega una síntesis al usuario.
+La topología describe qué participantes se conectan y quién toma las decisiones de flujo. En un patrón de **coordinador y especialistas**, un agente central decide a quién asignar cada parte y sintetiza. Si invoca al especialista como una herramienta, conserva la responsabilidad de la respuesta al usuario. En un **traspaso de control** (*handoff*), el agente actual entrega la interacción al especialista para que este continúe esa rama. En una estructura **entre pares**, varios agentes intercambian resultados bajo una regla de coordinación que debe decir quién resuelve desacuerdos y cierra la tarea.
 
-Primero se comparará trabajo individual con una división secuencial simple. La ejecución paralela se considerará solo si las subtareas son independientes y el runtime permite gestionar varias llamadas sin exceder recursos del equipo. En ambos casos se medirán calidad, tiempo, tokens cuando estén disponibles, duplicación, consumo, errores y trabajo de revisión. Si Codex permite delegación en la configuración usada, se compara el comportamiento observable; si no, se registra esa limitación y se contrasta con su ejecución de agente único sin inventar equivalencias.
+No hay una forma universalmente mejor. Mantener el control en un coordinador simplifica la síntesis y la supervisión; delegar la respuesta a un especialista puede ser adecuado si ese agente debe hacerse cargo del turno. Una red entre pares puede evitar un único punto de decisión, pero necesita reglas de terminación, estado y resolución de conflictos. Distinguir estos flujos evita llamar “colaboración” a varias respuestas independientes que nadie integra.
 
-Para dividir tareas de programación, Git **worktrees** puede dar a cada proceso un directorio de trabajo asociado al mismo repositorio y permitir ramas o cambios separados. Ayuda a evitar que dos agentes editen simultáneamente el mismo checkout; no resuelve conflictos semánticos ni valida automáticamente la integración. Los diffs deben reunirse y comprobarse antes de incorporar cambios.
+La **delegación** tampoco es lo mismo que **routing**. El routing elige qué modelo o capacidad atiende una petición; la delegación divide el trabajo, transmite encargos y reúne resultados. Un sistema puede usar routing para escoger un modelo y delegación para repartir subtareas dentro del flujo resultante.
 
-Un segundo agente no hace más fiable automáticamente al primero. Puede repetir la misma equivocación, recibir datos incompletos o devolver una síntesis incorrecta. Las comprobaciones deben anclarse en evidencia externa: archivo de origen, cálculo determinista o criterio de aceptación.
-
-> TODO — Código principal: construir un coordinador local con dos roles acotados, límite de llamadas y mensajes registrados; ejecutar la tarea como agente único y como flujo delegado, y comparar con Codex en la modalidad documentada.
+> TODO — Prueba: ejecutar la misma tarea de revisión con (a) coordinador que consulta un especialista y conserva la respuesta, (b) traspaso al especialista y (c) dos roles cuyos resultados se reúnen mediante una regla explícita. Registrar quién controla cada paso, quién genera el resultado final, los mensajes y la evidencia que llega a la síntesis.
 >
-> TODO — Recurso visual principal: tabla/gráfica creada con resultados medidos de calidad, tiempo, recursos y revisión para cada configuración.
->
-> TODO — Vídeo principal: el usuario muestra una tarea dividida, el traspaso de resultados, la revisión de síntesis y la comparación con Codex.
+> TODO — Diagrama: comparar el recorrido de mensajes, el responsable de la respuesta y el punto de síntesis en los tres patrones.
 
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
 |---|---|
-| Ejecutar todas las subtareas en paralelo sin revisar dependencias. | Dibujar dependencias y paralelizar solo ramas independientes. |
-| Dejar que varios agentes escriban el mismo archivo a la vez. | Separar artefactos o serializar las ediciones con integración revisada. |
-| Ignorar el consumo de recursos de varias llamadas locales. | Medir RAM, tiempo y carga; detener concurrencia si no compensa. |
-| Llamar «consenso» a dos respuestas idénticas. | Comprobar si la evidencia es independiente y si el método encuentra errores reales. |
+| Confundir selección de modelo con delegación de trabajo. | Registrar si se eligió un modelo o si se crearon subtareas y se reunieron salidas. |
+| Usar un *handoff* cuando el coordinador aún debe verificar y sintetizar. | Elegir un especialista como herramienta y mantener el control externo si esa es la responsabilidad deseada. |
+| Llamar consenso a la coincidencia entre respuestas. | Comprobar la independencia de la evidencia y conservar desacuerdos. |
+| Crear varios pares sin una política de cierre. | Definir propietario de síntesis, condición de terminación y ruta de fallo. |
 
 #### 💡 Resumen
 
-El flujo multiagente local se construye con código de coordinación y un modelo que puede compartirse. Git worktrees puede aislar checkouts para reducir colisiones de edición, pero los cambios se integran y verifican. La colaboración solo se conserva si las pruebas demuestran una mejora suficiente frente al caso simple.
+La topología determina quién reparte trabajo, quién puede continuar la interacción y quién responde al usuario. El contrato de cada tarea sigue siendo necesario con cualquier patrón, y una respuesta coordinada necesita un criterio de síntesis.
 
 #### 🔗 Contenido relacionado
 
 | Contenido | Relación |
 |---|---|
-| [Bucle del agente](#32-bucle-del-agente-y-llamadas-a-herramientas) | Reutiliza el ciclo de llamada y ejecución para cada agente. |
-| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define las métricas y tareas para decidir si delegar compensa. |
+| [Routing y cascadas entre modelos](#53-enrutamiento-y-cascadas-entre-modelos) | Permite contrastar selección de capacidad con reparto de trabajo multiagente. |
+| [Prueba de herramientas y APIs](#51-herramientas-y-apis-diseñadas-para-una-tarea) | Un agente especialista expuesto como herramienta usa este mecanismo de llamada dentro de la orquestación. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [OpenAI API: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Beneficios potenciales, condiciones de uso y costos de coordinación multiagente. |
-| [Codex IDE extension](https://developers.openai.com/codex/ide) | Describe el flujo IDE y la posibilidad de delegar trabajos más largos a Codex web; no especifica equivalencia con una orquestación local. |
-| [Git: `git worktree`](https://git-scm.com/docs/git-worktree) | Varios working trees vinculados a un repositorio y límites de su estado compartido. |
+| [OpenAI: orquestación y *handoffs*](https://developers.openai.com/api/docs/guides/agents/orchestration) | Distingue especialistas invocados como herramientas de la transferencia de control. |
+| [OpenAI: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Describe agentes raíz y subagentes, mensajes de coordinación, espera y tareas concurrentes en esa API concreta. |
+| [A2A: especificación](https://a2a-protocol.org/latest/specification/) | Intercambio de tareas, mensajes y artefactos entre sistemas independientes que actúan como pares. |
+
+### 6.3. Ejecución secuencial, asíncrona y paralela
+
+El patrón de ejecución responde a cuándo puede continuar el coordinador:
+
+| Patrón | Qué hace el coordinador | Cuándo resulta útil |
+|---|---|---|
+| Secuencial con espera | Llama a un agente y no continúa hasta recoger su resultado. | Cuando el paso siguiente depende de la respuesta anterior. |
+| Asíncrono o en segundo plano | Inicia una tarea, conserva su identificador/estado y hace otra labor antes de consultar o recibir el resultado. | Cuando existe trabajo útil independiente mientras la tarea sigue activa. |
+| Paralelo | Inicia varias subtareas independientes, espera sus resultados y los reúne. | Cuando las subtareas pueden avanzar a la vez y el runtime permite solaparlas. |
+
+“En segundo plano” y “en paralelo” no son sinónimos. Una tarea en segundo plano puede ser la única ejecución activa mientras el coordinador hace trabajo local. Una ejecución paralela necesita al menos dos tareas que se solapen. El arnés gestiona el ciclo: registra estados como pendiente, en curso, completada o fallida, decide cuánto esperar, cancela si procede y determina qué hacer con un resultado tardío o ausente. Los nombres exactos dependen del runtime.
+
+La concurrencia lógica tampoco garantiza que las inferencias ocurran al mismo tiempo. El servidor de modelos puede atenderlas simultáneamente, serializarlas o ponerlas en cola por límites de memoria. El cómputo en paralelo puede reducir tiempo de pared si hay capacidad disponible, pero también aumentar consumo, contención y trabajo duplicado. Se debe medir el comportamiento visible en la configuración usada.
+
+> TODO — Prueba ejecutable: comparar en una tarea con dos partes independientes (a) agente A y luego B con espera, (b) iniciar B en segundo plano mientras el coordinador resuelve una parte local independiente y (c) lanzar A y B simultáneamente y reunirlos. Guardar marcas temporales, eventos/estado, resultado y fallos; informar si el runtime solapa llamadas o las serializa. Repetir solo lo suficiente para describir variabilidad, sin presentar una muestra pequeña como benchmark.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Ejecutar en paralelo tareas que dependen una de otra. | Dibujar dependencias y lanzar solo ramas independientes. |
+| Suponer que `async` hace que el modelo genere en paralelo. | Medir llamadas activas, colas, tiempos y capacidad del servidor. |
+| Esperar indefinidamente una tarea de fondo. | Definir timeout, consulta de estado, cancelación y salida ante fallo. |
+| Ignorar resultados parciales o duplicados al reintentar. | Usar IDs, registrar cada intento y decidir si la operación es idempotente. |
+
+#### 💡 Resumen
+
+Una llamada con espera, un trabajo en segundo plano y el fan-out paralelo tienen ciclos de vida distintos. El coordinador necesita estado, límites de espera y política de fallo; la ejecución concurrente observada depende también del runtime y del hardware.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Paralelismo de inferencia](Uso-de-IA-y-agentes#16-optimización-avanzada-de-inferencia-y-escalado) | Trata el paralelismo dentro del runtime, que no equivale por sí mismo a orquestar agentes. |
+| [Evaluación reproducible](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Aporta criterios para medir calidad, latencia y recursos por condición. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenAI: ejecución de agentes](https://developers.openai.com/api/docs/guides/agents/running-agents) | Ciclo de una ejecución, continuación, estado y flujo de herramientas/handoffs del SDK. |
+| [OpenAI: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Mecanismos concretos para iniciar, esperar, reanudar y limitar subagentes en la Responses API. |
+
+### 6.4. Estado, arneses y canales de comunicación
+
+Dos agentes pueden estar definidos dentro del mismo arnés y seguir teniendo contextos separados. El arnés común puede pasarles mensajes, ejecutar llamadas y reunir salidas. También pueden vivir en procesos o servicios distintos: entonces la comunicación necesita una frontera explícita, como una API, un canal de eventos o un almacenamiento compartido. **Compartir arnés no significa compartir automáticamente conversación, permisos o memoria.**
+
+Hay dos patrones básicos para intercambiar trabajo:
+
+- **Paso de mensajes:** el coordinador incluye en una petición los datos y el encargo; el destinatario devuelve un mensaje o artefacto. El flujo deja claro qué información se transmitió en cada paso.
+- **Estado compartido:** un proceso escribe datos en almacenamiento y otro recibe un identificador o referencia. Evita copiar archivos grandes, pero exige controlar acceso, versiones, concurrencia, persistencia y quién puede leer o modificar cada elemento.
+
+Para agentes en procesos separados, una interfaz HTTP con JSON es una forma sencilla de ilustrar petición/respuesta y estado de tarea. A2A (Agent2Agent) estandariza la interoperabilidad entre sistemas de agentes independientes mediante mensajes, tareas, capacidades y artefactos; su primera versión estable, 1.0, se publicó el 12 de marzo de 2026 ([anuncio oficial](https://a2a-protocol.org/latest/blog/2026/03/12/a2a-protocol-ships-v10-production-ready-standard-for-agent-to-agent-communication/)). El prototipo no dependerá de A2A: sirve para reconocer el problema de interoperabilidad y una solución estandarizada. MCP, estudiado en 5.2, conecta una aplicación con herramientas y datos; A2A aborda intercambios entre agentes. No son protocolos intercambiables.
+
+Separar procesos tampoco separa automáticamente los datos ni los privilegios. El servicio receptor debe autenticar al cliente cuando corresponda, validar el esquema y tamaño del mensaje, limitar operaciones, evitar duplicaciones peligrosas y registrar estados sin guardar secretos innecesarios. Un agente remoto no debería recibir credenciales ni acceso que la tarea no requiere.
+
+> TODO — Prueba local: intercambiar una misma tarea y su resultado entre roles dentro de un único arnés y entre dos procesos independientes mediante una interfaz HTTP local. Comparar envío directo de un mensaje JSON con el envío de una referencia a un artefacto/estado compartido; comprobar persistencia al reiniciar, permisos de lectura, esquema inválido y correlación por ID. No se conectarán servicios remotos ni credenciales.
+>
+> TODO — Diagrama: mostrar coordinador y agentes dentro de un arnés, luego en procesos separados, y distinguir mensajes transmitidos de datos consultados desde almacenamiento compartido.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Suponer que dos agentes en el mismo arnés comparten historial completo. | Indicar qué mensajes/contexto se pasa y revisar la entrada efectiva de cada uno. |
+| Suponer que una referencia a un archivo da permiso para leerlo. | Separar ubicación del recurso de autorización y acceso real. |
+| Usar estado compartido sin controlar escrituras concurrentes. | Asignar propietario/versionado o separar artefactos y validar la integración. |
+| Tratar A2A como requisito para cualquier delegación o como sustituto de MCP. | Usar llamadas internas para agentes de un mismo flujo y protocolos entre sistemas solo cuando resuelvan una necesidad de interoperabilidad. |
+
+#### 💡 Resumen
+
+El canal puede transportar el contenido de cada mensaje o señalar un estado/artefacto externo. Los procesos pueden compartir un arnés o comunicarse mediante una interfaz; en ambos casos la memoria y los permisos deben ser explícitos. Protocolos como A2A ayudan a normalizar intercambios entre sistemas independientes, pero no hacen la tarea segura ni correcta por sí solos.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [MCP: clientes, servidores y capacidades](#52-mcp-clientes-servidores-y-capacidades) | Contrasta integración de herramientas/datos con comunicación entre sistemas de agentes. |
+| [Acceso confinado a archivos](#33-acceso-confinado-a-archivos-y-cambios-revisables) | Profundiza en límites de workspace y permisos locales. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [A2A: especificación](https://a2a-protocol.org/latest/specification/) | Interoperabilidad, tareas, mensajes, artefactos, interfaces y operaciones de comunicación entre agentes independientes. |
+| [LangGraph: estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Ejemplo de estado compartido entre pasos y transiciones controladas dentro de un grafo. |
+| [OpenAI: arquitectura de Agents API](https://developers.openai.com/api/docs/guides/agents-api/architecture) | Distingue arnés, entorno de ejecución y servidor de aplicación en una arquitectura gestionada. |
+| [MCP: documentación](https://modelcontextprotocol.io/introduction) | Propósito de MCP como protocolo de conexión de aplicaciones de IA con herramientas y fuentes de contexto. |
+
+### 6.5. Construir y evaluar una colaboración
+
+Los cuatro bloques anteriores permiten elegir un mecanismo por una razón concreta, no por el número de agentes disponible. La evaluación necesita una línea base de agente único, una tarea fija, criterios comunes y trazas que hagan visible qué participante recibió qué datos y qué devolvió. Si el sistema cambia modelo, arnés, runtime y canal a la vez, el resultado no permite atribuir una diferencia a una sola causa.
+
+La rúbrica debe medir el resultado de la tarea y el proceso: exactitud/evidencia, salida incompleta o contradictoria, número de llamadas, latencia total y por etapa, tokens o costo cuando la plataforma los exponga, errores, duplicación y esfuerzo de revisión. Para comparaciones con Codex se registrará la modalidad disponible y sus límites observables; no se afirmará que un producto usó un patrón interno que no muestra.
+
+Si la colaboración modifica código, Git worktrees puede dar a cada proceso un checkout vinculado al mismo repositorio. Los archivos quedan separados por directorio, pero las ramas y commits pertenecen al repositorio compartido; el mecanismo no evita conflictos semánticos ni sustituye revisión de diffs, pruebas e integración. Para tareas solo de análisis, worktrees no aportan valor.
+
+> TODO — Código integrador: ejecutar una tarea sintética como agente único y con el patrón seleccionado a partir de las pruebas de 6.2–6.4; conservar condiciones, mensajes, resultados, tiempos, errores y métricas disponibles. Incluir validación de la síntesis frente a las fuentes.
+>
+> TODO — Tabla de resultados: comparar condiciones con una rúbrica común y separar hallazgos observados de interpretación; incluir limitaciones y cualquier condición que no resulte equivalente. Crear una gráfica solo si las mediciones repetidas permiten una comparación legible.
+
+#### ⚠️ Errores frecuentes
+
+| Error frecuente | Cómo corregirlo |
+|---|---|
+| Comparar un sistema multiagente con una línea base distinta. | Mantener tarea, datos, rúbrica y configuración comparables, y documentar excepciones. |
+| Suponer que dos agentes que llegan a la misma respuesta se validan entre sí. | Contrastar evidencias independientes con fuentes o verificadores externos. |
+| Medir solo el tiempo y omitir calidad y revisión. | Registrar criterios de resultado y coste de coordinación en conjunto. |
+| Atribuir a Codex una arquitectura no observable. | Informar entradas, salidas, tiempos y herramientas visibles, no componentes internos inferidos. |
+
+#### 💡 Resumen
+
+La colaboración se justifica si la mejora observada compensa llamadas, latencia, recursos y revisión adicional. La prueba debe conservar una línea base y trazas suficientes para explicar qué se midió y qué no se puede concluir.
+
+#### 🔗 Contenido relacionado
+
+| Contenido | Relación |
+|---|---|
+| [Comparación reproducible de capacidades](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Define el registro de versiones, condiciones y métricas comunes del tema. |
+| [Privacidad y límites de acción](Evaluacion-y-automatizacion#72-privacidad-contenido-hostil-y-límites-de-acción) | Relaciona el intercambio de contexto con límites de confianza y permisos. |
+
+#### 📚 Fuentes
+
+| Fuente | Concepto respaldado |
+|---|---|
+| [OpenAI: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Recomienda separar tareas acotadas e independientes y medir calidad, latencia y coste de la coordinación. |
+| [OpenAI: evaluación de agentes](https://developers.openai.com/api/docs/guides/agent-evals) | Trazas y pruebas repetibles para flujos de agentes. |
+| [Git: `git worktree`](https://git-scm.com/docs/git-worktree) | Checkouts adicionales vinculados a un repositorio y su relación con ramas y estado compartido. |
 
 ### 💡 Ideas clave del apartado
 
