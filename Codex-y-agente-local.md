@@ -1798,15 +1798,48 @@ Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una
 
 ### 6.2. Estructuras de coordinación y control
 
-La topología describe qué participantes se conectan y quién toma las decisiones de flujo. En un patrón de **coordinador y especialistas**, un agente central decide a quién asignar cada parte y sintetiza. Si invoca al especialista como una herramienta, conserva la responsabilidad de la respuesta al usuario. En un **traspaso de control** (*handoff*), el agente actual entrega la interacción al especialista para que este continúe esa rama. En una estructura **entre pares**, varios agentes intercambian resultados bajo una regla de coordinación que debe decir quién resuelve desacuerdos y cierra la tarea.
+La topología describe qué participantes se conectan y quién toma las decisiones de flujo. En un patrón de **coordinador y especialistas**, un agente central decide a quién asignar cada parte y sintetiza. Por ejemplo, el SDK de OpenAI distingue especialistas invocados como herramientas —el agente gestor conserva la respuesta final— de un **traspaso de control** (*handoff*), donde el especialista toma el turno. Los nombres y mecanismos concretos dependen del framework. En una estructura **entre pares**, varios agentes intercambian resultados bajo una regla de coordinación que debe decir quién resuelve desacuerdos y cierra la tarea.
 
 No hay una forma universalmente mejor. Mantener el control en un coordinador simplifica la síntesis y la supervisión; delegar la respuesta a un especialista puede ser adecuado si ese agente debe hacerse cargo del turno. Una red entre pares puede evitar un único punto de decisión, pero necesita reglas de terminación, estado y resolución de conflictos. Distinguir estos flujos evita llamar “colaboración” a varias respuestas independientes que nadie integra.
 
 La **delegación** tampoco es lo mismo que **routing**. El routing elige qué modelo o capacidad atiende una petición; la delegación divide el trabajo, transmite encargos y reúne resultados. Un sistema puede usar routing para escoger un modelo y delegación para repartir subtareas dentro del flujo resultante.
 
-> TODO — Prueba: ejecutar la misma tarea de revisión con (a) coordinador que consulta un especialista y conserva la respuesta, (b) traspaso al especialista y (c) dos roles cuyos resultados se reúnen mediante una regla explícita. Registrar quién controla cada paso, quién genera el resultado final, los mensajes y la evidencia que llega a la síntesis.
->
-> TODO — Diagrama: comparar el recorrido de mensajes, el responsable de la respuesta y el punto de síntesis en los tres patrones.
+##### Prueba: quién coordina y quién responde
+
+El [simulador Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_simular_topologias.py) ejecuta la misma revisión ficticia en los tres patrones. La regla común permite publicar solo si la copia de seguridad está verificada y el checksum está registrado. La entrada confirma la primera condición (`E1`) y muestra que falta la segunda (`E2`), así que la decisión final correcta bajo esa regla es `HOLD`.
+
+| Patrón | Mensajes y control | Quién firma la respuesta final | Observación de la traza |
+|---|---|---|---|
+| Coordinador consulta especialista | El coordinador envía el encargo y recibe un informe estructurado; conserva el control para aplicar el contrato y sintetizar. | Coordinador | El especialista señala `E1` y `E2`; el coordinador devuelve `HOLD`. |
+| *Handoff* | La entrada transfiere el control al especialista, que continúa la tarea y evalúa los controles. | Especialista de publicación | El evento `control_transfer` registra quién entrega y quién recibe el control. |
+| Revisión entre pares | Operaciones e integridad se envían hallazgos directamente. Operaciones recomienda `GO` dentro de su alcance; integridad observa `E2`. El protocolo designa a integridad para cerrar según la regla común. | Revisor de integridad, designado para el cierre | El resultado `HOLD` conserva las dos recomendaciones y las evidencias que resuelven la discrepancia. |
+
+Las tres trazas terminan en `HOLD` porque usan los mismos datos y la misma regla. La comparación enseña quién recibió y sintetizó los mensajes, no qué topología produce una respuesta más inteligente. El `GO` de operaciones es una conclusión provisional sobre su parte del trabajo, no la decisión global.
+
+##### Cómo leer el simulador
+
+| Función o campo | Qué representa |
+|---|---|
+| `coordinator_with_specialist` | Una llamada de función con retorno: el especialista entrega un informe y el coordinador conserva la decisión final. |
+| `synthesize_specialist_report` | Aplica la regla de aceptación al informe recibido y deja registrado quién recomendó qué. |
+| `handoff_to_specialist` y `control_transfer` | El cambio explícito de responsable; el especialista recibe el control y genera la respuesta final. |
+| `peer_review` | Dos roles intercambian mensajes directos; una regla nombrada determina quién resuelve la diferencia y cierra la revisión. |
+| `events` | Secuencia ordenada de mensajes, propietario del control, destinatario, propósito y contenido transmitido. |
+| `final_response` | Autor de la respuesta, decisión, evidencias citadas y, para los pares, desacuerdo y regla de cierre. |
+| `--self-check` | Verifica que existen los tres recorridos, que el control y el autor final coinciden con el patrón y que no se pierde el desacuerdo ni `E1`/`E2`. |
+
+La tarea y sus evidencias están en [`2_caso_topologias.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_caso_topologias.json); [`2_resultados_topologias.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_resultados_topologias.json) conserva las tres trazas. El programa usa funciones deterministas en un proceso Python: no llama a Ollama, no crea procesos independientes y no implementa un protocolo de red. El orden es secuencial para que la comparación se centre en la coordinación; la ejecución asíncrona y paralela se desarrolla en [6.3](#63-ejecución-secuencial-asíncrona-y-paralela).
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_simular_topologias.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_simular_topologias.py
+```
+
+El primer comando comprueba las invariantes sin hacer llamadas de modelo; el segundo genera el archivo de resultados. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) describe la ejecución.
+
+![Flujos de mensajes y propiedad del control en tres patrones de coordinación](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_Comparativa_Topologias.svg)
+
+El diagrama marca con flechas continuas los mensajes y con flechas discontinuas el control y la responsabilidad de cierre. En el patrón entre pares, intercambiar resultados no elimina la necesidad de definir qué rol resuelve los desacuerdos. La [especificación A2A](https://a2a-protocol.org/latest/specification/) trata el intercambio entre sistemas independientes; este simulador solo representa el patrón dentro de un proceso y no implementa A2A.
 
 #### ⚠️ Errores frecuentes
 
