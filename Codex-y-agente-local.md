@@ -2020,9 +2020,57 @@ Para agentes en procesos separados, una interfaz HTTP con JSON es una forma senc
 
 Separar procesos tampoco separa automáticamente los datos ni los privilegios. El servicio receptor debe autenticar al cliente cuando corresponda, validar el esquema y tamaño del mensaje, limitar operaciones, evitar duplicaciones peligrosas y registrar estados sin guardar secretos innecesarios. Un agente remoto no debería recibir credenciales ni acceso que la tarea no requiere.
 
-> TODO — Prueba local: intercambiar una misma tarea y su resultado entre roles dentro de un único arnés y entre dos procesos independientes mediante una interfaz HTTP local. Comparar envío directo de un mensaje JSON con el envío de una referencia a un artefacto/estado compartido; comprobar persistencia al reiniciar, permisos de lectura, esquema inválido y correlación por ID. No se conectarán servicios remotos ni credenciales.
->
-> TODO — Diagrama: mostrar coordinador y agentes dentro de un arnés, luego en procesos separados, y distinguir mensajes transmitidos de datos consultados desde almacenamiento compartido.
+##### Prueba: ¿pasamos el contenido o una referencia?
+
+El [ejecutor](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales.py) procesa el mismo [encargo sintético](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_caso_canales.json) de cuatro maneras. El trabajador es determinista: recoge el booleano y el ID de evidencia del encargo, sin invocar un LLM. Así aislamos transporte y estado; no estamos evaluando la autonomía ni la calidad de agentes basados en modelos.
+
+| Topología | Canal | Intercambio observado |
+|---|---|---|
+| Un proceso/arnés | Mensaje JSON | El coordinador llama al trabajador con el objeto y recibe el resultado directamente. |
+| Un proceso/arnés | Artefacto | El coordinador guarda el encargo y pasa su ID; el trabajador lee el JSON y escribe otro artefacto para la respuesta. |
+| Procesos separados | HTTP local + JSON | El coordinador envía el objeto por `POST /message` y recibe la respuesta HTTP. El registro del worker queda en su memoria de proceso. |
+| Procesos separados | HTTP local + artefacto | El coordinador pasa el ID por `POST /artifact`; ambos procesos consultan/escriben el almacén temporal con permisos de rol. |
+
+El trabajador verifica el contrato y devuelve `task_id`, `state`, `value` e `evidence_id`. Los mensajes y artefactos llevan el mismo `task_id`, que permite correlacionar el trabajo. El almacén usa una lista permitida de operaciones por rol: el coordinador puede escribir la tarea y leer el resultado; el worker puede leer la tarea autorizada y escribir la respuesta. Esto es una **ACL de aplicación** para la demostración, no autenticación del servicio ni aislamiento del sistema operativo.
+
+##### Resultado observado
+
+Las cuatro rutas devolvieron el resultado esperado: `completed`, `value: true` y `evidence_id: E-BACKUP-01`. La diferencia aparece al reiniciar el proceso trabajador:
+
+| Caso | Resultado | Estado tras reiniciar el worker |
+|---|---|---|
+| Mismo proceso, mensaje | Resultado JSON correcto | No aplica: coordinador y trabajador siguen en el mismo proceso. |
+| Mismo proceso, artefacto | Resultado JSON correcto | No se reinició el proceso en esta variante; el intercambio sí usó el almacén temporal. |
+| Procesos separados, mensaje | Resultado HTTP/JSON correcto | El estado en memoria ya no está disponible (`404`); el mensaje de respuesta lo había recibido el coordinador. |
+| Procesos separados, artefacto | Resultado correcto leído por el coordinador | Se recupera desde el artefacto compartido después de reiniciar el worker. |
+
+Las dos formas negativas también se comprobaron por HTTP: el mensaje con esquema incompleto recibió `400`; la referencia a un artefacto no autorizado recibió `403`. El test local rechazó además el identificador de ruta `../secret`. La prueba enseña que un identificador sirve para correlacionar una tarea y que persistir estado requiere almacenamiento: HTTP no guarda por sí mismo el historial del worker, y una referencia no otorga acceso sin una regla que lo permita.
+
+El JSON conserva duraciones observadas, pero las variantes entre procesos incluyen su arranque y reinicio, mientras que la tarea es diminuta. No se usan esos valores para concluir cuál canal es más rápido.
+
+##### Cómo ejecutar y recorrer el código
+
+Desde la raíz de `repo/`, Python estándar basta; no se instala un paquete, no se conecta a internet y no se inicia Ollama:
+
+```bash
+python3 -m py_compile uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales.py
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales.py --run
+```
+
+`--self-check` levanta workers HTTP solo en `127.0.0.1`, realiza las cuatro variantes y los reinicios, y verifica respuesta, persistencia, ACL y errores. `--run` guarda las trazas en [`4_resultados_canales.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_resultados_canales.json). Los artefactos de la ejecución viven en un directorio temporal que se elimina al finalizar.
+
+| Parte del código | Qué hace |
+|---|---|
+| `ArtifactStore` | Escribe/lee JSON atómicamente y comprueba IDs y ACL por rol. |
+| `Worker.process` / `handle_artifact` | Procesa la misma tarea, recibida como mensaje o leída desde el almacén. |
+| `WorkerHandler` | Expone `POST /message`, `POST /artifact` y consulta de estado por HTTP/JSON. |
+| `ProcessWorker` | Arranca, consulta, detiene y reinicia el proceso hijo; nunca enlaza una interfaz externa. |
+| `run_experiment` / `self_check` | Repite el caso en las cuatro combinaciones y verifica resultados, errores y recuperación tras reinicio. |
+
+El almacén compartido es un directorio local temporal, no una base de datos transaccional. El servicio no autentica clientes; por eso el ejemplo solo usa datos sintéticos y loopback. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) detalla comandos y límites.
+
+![Matriz de arneses y canales de comunicación: mensajes y artefactos, en un proceso y en procesos separados](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_Arneses_Y_Canales.svg)
 
 #### ⚠️ Errores frecuentes
 
@@ -2048,7 +2096,8 @@ El canal puede transportar el contenido de cada mensaje o señalar un estado/art
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [A2A: especificación](https://a2a-protocol.org/latest/specification/) | Interoperabilidad, tareas, mensajes, artefactos, interfaces y operaciones de comunicación entre agentes independientes. |
+| [A2A: conceptos clave, versión 1.0.1](https://a2a-protocol.org/v1.0.1/topics/key-concepts/) | Distingue mensajes, tareas con estado y artefactos como resultados de un agente remoto; el prototipo no implementa el protocolo. |
+| [A2A: especificación](https://a2a-protocol.org/latest/specification/) | Contratos de interoperabilidad y operaciones de comunicación entre sistemas independientes. |
 | [LangGraph: estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Ejemplo de estado compartido entre pasos y transiciones controladas dentro de un grafo. |
 | [OpenAI: arquitectura de Agents API](https://developers.openai.com/api/docs/guides/agents-api/architecture) | Distingue arnés, entorno de ejecución y servidor de aplicación en una arquitectura gestionada. |
 | [MCP: documentación](https://modelcontextprotocol.io/introduction) | Propósito de MCP como protocolo de conexión de aplicaciones de IA con herramientas y fuentes de contexto. |
