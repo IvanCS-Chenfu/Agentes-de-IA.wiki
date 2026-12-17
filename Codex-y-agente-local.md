@@ -1908,7 +1908,77 @@ El patrón de ejecución responde a cuándo puede continuar el coordinador:
 
 La concurrencia lógica tampoco garantiza que las inferencias ocurran al mismo tiempo. El servidor de modelos puede atenderlas simultáneamente, serializarlas o ponerlas en cola por límites de memoria. El cómputo en paralelo puede reducir tiempo de pared si hay capacidad disponible, pero también aumentar consumo, contención y trabajo duplicado. Se debe medir el comportamiento visible en la configuración usada.
 
-> TODO — Prueba ejecutable: comparar en una tarea con dos partes independientes (a) agente A y luego B con espera, (b) iniciar B en segundo plano mientras el coordinador resuelve una parte local independiente y (c) lanzar A y B simultáneamente y reunirlos. Guardar marcas temporales, eventos/estado, resultado y fallos; informar si el runtime solapa llamadas o las serializa. Repetir solo lo suficiente para describir variabilidad, sin presentar una muestra pequeña como benchmark.
+##### Prueba: cuándo espera el coordinador
+
+El [ejecutor](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_ejecutar_patrones.py) recibe la misma tarea compuesta y la misma evidencia en las tres políticas. A comprueba si el backup está verificado (`E1`); B comprueba si se registró el checksum (`E2`). Ambas tareas son independientes. En todos los casos el coordinador también verifica localmente que cada control tenga una evidencia antes de sintetizar.
+
+El caso compartido está en [`3_caso_ejecucion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_caso_ejecucion.json); los agentes reciben la misma evidencia y cada prompt especifica qué control revisa.
+
+Cada petición live es independiente y envía un mensaje `system` y otro `user`, sin historial. El prompt solicita JSON, pero la llamada no usa el campo `format` de Ollama ni decodificación restringida; el programa analiza y valida lo que el modelo realmente devuelve.
+
+| Política | Orden ejecutado | Qué debe poder solaparse |
+|---|---|---|
+| Secuencial | Esperar A → esperar B → comprobar localmente el contrato → sintetizar. | Nada: B no empieza hasta que A termina. |
+| Segundo plano | Esperar A → iniciar B como tarea activa → comprobar localmente el contrato mientras B sigue en curso → recoger B → sintetizar. | El trabajo local del coordinador con la espera de B. |
+| Paralela (*fan-out/fan-in*) | Iniciar A y B juntos → comprobar localmente el contrato → reunir ambas respuestas → sintetizar. | Las ventanas de ejecución de A y B en el cliente y, si el servidor lo admite, en el runtime. |
+
+El modo `--self-check` usa workers simulados: no inicia Ollama. Verifica el orden secuencial, el solapamiento temporal en segundo plano y en paralelo, y los caminos de timeout, fallo de una subtarea y respuesta con `task_id` incorrecto. La ejecución `--live` usa la API local de Ollama, envía dos peticiones por política, registra eventos y estados con reloj monotónico y conserva respuestas y métricas de la API. El cliente está restringido a loopback, no descarga modelos y limita el máximo a dos solicitudes simultáneas.
+
+##### Resultado medido
+
+La muestra se ejecutó una vez por política con Qwen3.5:0.8b, Ollama 0.40.21 y CPU. Cada llamada usó temperatura 0, semilla 61, contexto 2048 y máximo de 96 tokens; se enviaron seis solicitudes en total. El archivo [3_resultados_ejecucion.json](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_resultados_ejecucion.json) conserva las peticiones, salidas, estados, tiempos y contadores de tokens.
+
+| Política | A | B | Duración total | Observación de las ventanas HTTP |
+|---|---:|---:|---:|---|
+| Secuencial | 13,160 s | 7,087 s | 20,247 s | Sin solapamiento. La carga inicial del modelo aportó 6,717 s a A. |
+| Segundo plano | 4,391 s | 4,646 s | 9,038 s | A y B siguen secuenciales; la comprobación local ocurre mientras B está activa, aunque solo dura 0,006 ms. |
+| Paralela | 4,885 s | 11,959 s | 11,960 s | A y B se solapan en el cliente; ambas solicitudes empezaron con menos de 1 ms de diferencia. |
+
+El log de arranque de Ollama indicó CPU y lanzó `llama-server` con `-np 1`: un solo slot de inferencia. Por eso las ventanas de las solicitudes paralelas coinciden en el cliente, pero el runner atiende las generaciones en serie o en cola; esta prueba no demuestra inferencia simultánea en hardware. La diferencia de tiempos tampoco compara justamente las políticas: A secuencial incluyó la carga del modelo, y las otras condiciones encontraron el modelo ya residente. Además, el paso local es casi instantáneo y no ofrece ahorro de tiempo medible.
+
+##### Qué respondió el modelo
+
+Las seis salidas eran JSON parseable. Qwen devolvió los booleanos y las evidencias correctas (`true`/`E1` para A; `false`/`E2` para B), pero no respetó por completo el contrato: puso `task_id: "1"` en vez de `A` o `B`; para B, además, escribió `check: true` en vez de `checksum_recorded`. El validador separa `core_fields_match` de `task_metadata_match`; como no coincide la metadata, las subtareas quedan `completed` pero `needs_review`, y el coordinador conserva `HOLD` en las tres políticas. Es un resultado útil para observar que una tarea puede terminar con contenido sustantivo correcto y aun así requerir revisión por incumplir el formato acordado.
+
+La respuesta observada para B fue:
+
+```json
+{
+  "task_id": "1",
+  "check": true,
+  "value": false,
+  "evidence_id": "E2"
+}
+```
+
+El valor y la evidencia son los esperados; el campo `check` no tiene el tipo ni el valor del contrato y el ID de tarea no coincide. Por eso el sistema no acepta automáticamente la síntesis.
+
+El coordinador sintetiza `GO` solo si A y B devuelven un booleano correcto y verdadero y la comprobación local termina. Cualquier fallo, timeout, salida no válida o control falso conserva `HOLD`; las tareas fallidas quedan registradas y no se descarta la respuesta parcial.
+
+##### Cómo ejecutar y leer el código
+
+Desde la raíz de `repo/`, primero inicia Ollama con el almacén local y luego ejecuta los comandos en otra terminal:
+
+```bash
+OLLAMA_MODELS="$PWD/modelos/almacen" OLLAMA_HOST=127.0.0.1:11434 ollama serve
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_ejecutar_patrones.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_ejecutar_patrones.py --live --timeout 45
+```
+
+El script no descarga pesos y comprueba `/api/version` y `/api/tags` antes de llamar a `qwen3.5:0.8b`. Al terminar, detén el servidor con `Ctrl+C`.
+
+| Función o dato | Papel en la prueba |
+|---|---|
+| `load_case` / `build_prompt` | Comprueban que A y B cubren los dos controles y preparan una petición nueva, sin reenviar historial. |
+| `OllamaWorker.generate` | Envía una llamada `POST /api/chat` a loopback y conserva texto y métricas de respuesta. |
+| `execute_task` | Cambia el estado `pending` → `running` → `completed`, `failed` o `timed_out`; registra comienzo y final. |
+| `run_pattern` | Aplica el orden de cada política, realiza el trabajo local, espera/recoge resultados y registra la síntesis. |
+| `validate_output` | Comprueba JSON, booleano, valor/evidencia y metadata (`task_id`, `check`) por separado. |
+| `events` | Guarda secuencia y tiempo relativo de cada tarea, trabajo local, colección, síntesis y fin. |
+
+La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) explica los comandos y las condiciones. La figura resume los tiempos y diferencia el solapamiento visto en el cliente del único slot observado en el runner.
+
+![Línea temporal medida para las políticas secuencial, segundo plano y paralela](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_Linea_Temporal_Ejecucion.svg)
 
 #### ⚠️ Errores frecuentes
 
