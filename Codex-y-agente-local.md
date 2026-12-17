@@ -1684,7 +1684,7 @@ La [traza de resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/mai
 
 El resultado ilustra dos capas distintas de aceptación: el arnés puede comprobar formato y campos, pero debe revisar si la evidencia corresponde a la tarea. También muestra que un agente puede anunciar que necesita aclaración y aun así identificar mal qué dato falta. Una llamada local con modelo pequeño y una sola tarea es una demostración didáctica, no un benchmark ni una prueba de cómo se comportan todos los agentes.
 
-![Campos que el coordinador transmite al analista y retorno de resultado o dato ausente](figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_Contrato_Tarea.svg)
+![Campos que el coordinador transmite al analista y retorno de resultado o dato ausente](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_Contrato_Tarea.svg)
 
 El diagrama resume el contrato de un mensaje. Esta prueba transmite el contexto dentro de la propia petición; no implementa memoria compartida, referencias consultables, canales asíncronos ni procesos separados. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) propone revisar cada parte del contrato con el código.
 
