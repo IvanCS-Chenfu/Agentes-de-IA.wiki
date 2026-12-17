@@ -1662,9 +1662,31 @@ La tarea, los mensajes y el resultado pertenecen al flujo de trabajo; el context
 
 Los datos enviados pueden ser texto, JSON validable, referencias a archivos, fragmentos multimodales o identificadores de tarea. Conviene pasar solo lo necesario, preservar procedencia y distinguir instrucciones confiables de datos examinados. Un resultado estructurado facilita validación mecánica, pero no prueba que su contenido sea verdadero.
 
-> TODO — Ejercicio: redactar un contrato JSON para el agente analista y otro para el revisor, después completar uno con contexto ausente y detectar por qué la salida no puede aceptarse.
->
-> TODO — Diagrama: mostrar cómo se separan objetivo, contexto, herramientas/permisos, salida y criterio de aceptación en un mensaje de delegación.
+#### Prueba: contrato y contexto de una tarea delegada
+
+El [ejecutor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py) actúa como coordinador determinista: prepara el mensaje, llama a un analista Qwen mediante la API HTTP local de Ollama y valida algunos campos de la respuesta. La prueba no inicia un segundo agente autónomo con estado persistente ni compara dos arneses. En cada llamada, el contenido que cruza la interfaz es un mensaje `system` breve y un mensaje `user` que reúne contrato y contexto; la respuesta vuelve como texto del asistente.
+
+El conjunto [sintético](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_casos_contrato.json) representa una reunión del proyecto ficticio Faro. El programa compara tres condiciones:
+
+| Condición | Qué cambia | Qué comprueba el coordinador |
+|---|---|---|
+| Contrato y contexto completos | Se especifican objetivo, límites, campos de salida y aceptación; la minuta identifica las dos acciones. | JSON, estado, identificadores, responsables, fechas y resumen de cada acción. |
+| Contexto incompleto | El contrato pide identificar la acción y el campo que falta; la minuta no da el nombre de quien revisa. | Que el analista conserve la acción conocida, marque `A2.owner` como ausente y no invente un nombre. |
+| Contrato vago | Se pide “hacer seguimiento” sin definir formato, límites ni aceptación. | La salida se conserva, pero no se juzga con un esquema que nunca se comunicó. |
+
+La [traza de resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) registra mensajes, respuestas, configuración y métricas de Ollama. Se ejecutó una llamada por condición con `qwen3.5:0.8b`, Ollama 0.40.21, CPU, temperatura 0, contexto 2048 y límite de 192 tokens. Las respuestas duraron 16,42 s, 8,35 s y 28,30 s, respectivamente; una muestra por condición no permite comparar latencias ni generalizar calidad.
+
+| Condición | Observación de esta ejecución |
+|---|---|
+| Contrato completo | Devolvió JSON parseable, `ready`, responsables y fechas correctos, y las claves de nivel superior esperadas. El segundo resumen excedió el límite de seis palabras, por lo que la salida no cumplió todo el contrato. |
+| Contexto incompleto | Devolvió `needs_clarification` y no inventó un nombre, pero marcó `A1.owner` como ausente y omitió la acción de Lucía. No identificó la carencia real `A2.owner`. |
+| Contrato vago | Produjo prosa, añadió que habría que comprobar unos “documentos de referencia” que no aparecen en la minuta y agotó el límite de salida. Sin formato ni criterio comunicado, solo cabe revisar manualmente esas observaciones; el límite también truncó la respuesta. |
+
+El resultado ilustra dos capas distintas de aceptación: el arnés puede comprobar formato y campos, pero debe revisar si la evidencia corresponde a la tarea. También muestra que un agente puede anunciar que necesita aclaración y aun así identificar mal qué dato falta. Una llamada local con modelo pequeño y una sola tarea es una demostración didáctica, no un benchmark ni una prueba de cómo se comportan todos los agentes.
+
+![Campos que el coordinador transmite al analista y retorno de resultado o dato ausente](figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_Contrato_Tarea.svg)
+
+El diagrama resume el contrato de un mensaje. Esta prueba transmite el contexto dentro de la propia petición; no implementa memoria compartida, referencias consultables, canales asíncronos ni procesos separados. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) propone revisar cada parte del contrato con el código.
 
 #### ⚠️ Errores frecuentes
 
@@ -1692,6 +1714,8 @@ Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una
 |---|---|
 | [OpenAI: definición de agentes](https://developers.openai.com/api/docs/guides/agents/define-agents) | Instrucciones, modelo, herramientas y tipo de salida como partes configurables del agente. |
 | [LangGraph: diseñar estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Estado explícito compartido entre pasos y separación entre datos almacenados y prompts formateados. |
+| [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes enviados al endpoint, opciones de formato/salida y métricas de duración y tokens disponibles en la respuesta. |
+| [Ollama: modelos Qwen 3.5](https://ollama.com/library/qwen3.5) | Identifica la familia de modelos y las variantes disponibles; la ejecución registrada usa `qwen3.5:0.8b`. |
 
 ### 6.2. Estructuras de coordinación y control
 
