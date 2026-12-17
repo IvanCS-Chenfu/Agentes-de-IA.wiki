@@ -1816,17 +1816,42 @@ El [simulador Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/u
 
 Las tres trazas terminan en `HOLD` porque usan los mismos datos y la misma regla. La comparación enseña quién recibió y sintetizó los mensajes, no qué topología produce una respuesta más inteligente. El `GO` de operaciones es una conclusión provisional sobre su parte del trabajo, no la decisión global.
 
+La simulación ejecuta los patrones en orden, siempre con el mismo caso. `load_case` comprueba la versión del esquema, los campos requeridos, que los IDs de evidencia sean únicos y que exista evidencia para cada control. `evaluate_all_checks` aplica una regla explícita: solo el valor booleano `true` supera un control; cualquier valor ausente o distinto de `true` lo considera fallido y conduce a `HOLD`. No hay azar ni texto generado que interpretar.
+
+| Traza | Número de eventos | Contenido registrado |
+|---|---:|---|
+| Coordinador + especialista | 3 | Encargo, informe de vuelta y respuesta final del coordinador. |
+| *Handoff* | 3 | Transferencia de control, encargo al especialista y respuesta final del especialista. |
+| Revisión entre pares | 6 | Dos asignaciones de alcance, dos mensajes directos entre revisores, transferencia al rol de cierre y respuesta final. |
+
+En total, el JSON guarda 12 eventos. Cada mensaje incluye secuencia, emisor, destinatario, propósito, contenido y propietario del control; cada transferencia registra origen, destino y motivo. Por ejemplo, el cierre entre pares conserva expresamente ambas recomendaciones:
+
+```json
+{
+  "owner": "integrity_reviewer",
+  "recommendation": "HOLD",
+  "evidence_ids": ["E1", "E2"],
+  "disagreement": {
+    "operations_reviewer": "GO",
+    "integrity_reviewer": "HOLD"
+  }
+}
+```
+
 ##### Cómo leer el simulador
 
 | Función o campo | Qué representa |
 |---|---|
+| `load_case` | Valida la forma del JSON, los IDs únicos y la cobertura de los controles obligatorios antes de simular los roles. |
+| `evaluate_all_checks` | Compara los hechos con los controles. Un valor distinto del booleano `true` mantiene la publicación bloqueada. |
 | `coordinator_with_specialist` | Una llamada de función con retorno: el especialista entrega un informe y el coordinador conserva la decisión final. |
 | `synthesize_specialist_report` | Aplica la regla de aceptación al informe recibido y deja registrado quién recomendó qué. |
 | `handoff_to_specialist` y `control_transfer` | El cambio explícito de responsable; el especialista recibe el control y genera la respuesta final. |
 | `peer_review` | Dos roles intercambian mensajes directos; una regla nombrada determina quién resuelve la diferencia y cierra la revisión. |
+| `record_message`, `transfer_control`, `record_final` | Construyen el registro ordenado que después se serializa como JSON. |
 | `events` | Secuencia ordenada de mensajes, propietario del control, destinatario, propósito y contenido transmitido. |
 | `final_response` | Autor de la respuesta, decisión, evidencias citadas y, para los pares, desacuerdo y regla de cierre. |
-| `--self-check` | Verifica que existen los tres recorridos, que el control y el autor final coinciden con el patrón y que no se pierde el desacuerdo ni `E1`/`E2`. |
+| `--self-check` | Comprueba los tres patrones, los tres `HOLD`, los autores finales esperados, la transferencia en el *handoff*, los dos mensajes entre pares, el desacuerdo `GO`/`HOLD` y la conservación de `E1`/`E2`. No inicia Ollama ni escribe resultados. |
 
 La tarea y sus evidencias están en [`2_caso_topologias.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_caso_topologias.json); [`2_resultados_topologias.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/2_resultados_topologias.json) conserva las tres trazas. El programa usa funciones deterministas en un proceso Python: no llama a Ollama, no crea procesos independientes y no implementa un protocolo de red. El orden es secuencial para que la comparación se centre en la coordinación; la ejecución asíncrona y paralela se desarrolla en [6.3](#63-ejecución-secuencial-asíncrona-y-paralela).
 
