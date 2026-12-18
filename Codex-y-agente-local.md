@@ -2132,6 +2132,32 @@ Las dos formas negativas también se comprobaron por HTTP: el mensaje con esquem
 
 El JSON conserva duraciones observadas, pero las variantes entre procesos incluyen su arranque y reinicio, mientras que la tarea es diminuta. No se usan esos valores para concluir cuál canal es más rápido.
 
+##### Comparación live con Qwen y Codex
+
+La prueba determinista anterior aísla los mecanismos del arnés. Para comprobar también la respuesta de modelos, [`4_comparar_canales_modelos.py`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales_modelos.py) ejecuta el mismo [caso](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_caso_canales.json) por las cuatro rutas para Qwen y Codex. Hace ocho llamadas en total, una por proveedor y ruta, de forma secuencial. El [JSON de resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_resultados_modelos_canales.json) conserva cada petición, respuesta cruda, validación, traza del CLI, tiempo y observación tras reiniciar el worker.
+
+El texto visible de la petición es idéntico en las ocho llamadas; un único SHA-256 lo confirma en los registros. Qwen recibe ese texto en un mensaje de usuario a Ollama y Codex CLI lo recibe como entrada de `codex exec --json`. Sus instrucciones internas no se controlan ni se inspeccionan, así que la igualdad demostrada es del prompt visible, no de todo el contexto interno de ambos productos. En la variante de arnés común, el adaptador de Codex también crea un proceso CLI hijo. En la variante separada, el coordinador y el worker Python viven en procesos distintos y se comunican mediante HTTP de loopback; el motor de cada modelo conserva su propia frontera de ejecución.
+
+| Topología y canal | Qwen | Codex | Qué pasó con el estado tras reiniciar |
+|---|---:|---:|---|
+| Mismo arnés, mensaje JSON | Aceptado: 1/1 | Aceptado: 1/1 | No se reinició el worker en esta variante. |
+| Mismo arnés, artefacto | Aceptado: 1/1 | Aceptado: 1/1 | No se reinició el worker en esta variante. |
+| Procesos separados, HTTP + mensaje | Aceptado: 1/1 | Aceptado: 1/1 | El registro en memoria se perdió (`404`); el coordinador ya había recibido la respuesta. |
+| Procesos separados, HTTP + artefacto | Aceptado: 1/1 | Aceptado: 1/1 | El resultado persistió y se pudo leer del almacén compartido. |
+
+Las ocho salidas fueron exactamente el objeto esperado: `task_id: "task-6-4-001"`, `state: "completed"`, `value: true` y `evidence_id: "E-BACKUP-01"`. El resultado es fácil de copiar a partir de la evidencia y no mide razonamiento o autonomía general. En las ocho variantes se rechazó el mensaje malformado y el acceso al artefacto no autorizado: dentro del arnés con excepciones controladas y, por HTTP, con estados `400` y `403`.
+
+Qwen3.5:0.8b con Ollama 0.40.21 corrió en CPU con temperatura 0, semilla 61, contexto 2048 y máximo de 128 tokens. Codex CLI `0.178.0-alpha.5` usó `gpt-6-luna`, esfuerzo `none`, sandbox `read-only` y sesión efímera. Los tiempos de llamada observados fueron:
+
+| Ruta | Qwen | Codex |
+|---|---:|---:|
+| Mismo arnés, mensaje | 7,587 s | 3,473 s |
+| Mismo arnés, artefacto | 2,979 s | 3,730 s |
+| Worker HTTP, mensaje | 3,084 s | 4,703 s |
+| Worker HTTP, artefacto | 2,632 s | 4,039 s |
+
+La primera petición de Qwen incluyó 3,930 s de carga; las tres siguientes reportaron menos de 1 ms de carga. No se deben comparar las duraciones Qwen/Codex: Ollama local y Codex remoto tienen runtimes distintos, y el CLI incluye su propio arranque; además, las variantes HTTP miden aparte el proceso y los reinicios. Es una pasada de ocho llamadas sobre un caso, no un benchmark. En Codex se observó un `agent_message` por respuesta y ninguna herramienta; `stderr` incluyó avisos del CLI por el `CODEX_HOME` temporal y su modo no interactivo, sin afectar a los resultados.
+
 ##### Cómo ejecutar y recorrer el código
 
 Desde la raíz de `repo/`, Python estándar basta; no se instala un paquete, no se conecta a internet y no se inicia Ollama:
@@ -2151,6 +2177,34 @@ python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes
 | `WorkerHandler` | Expone `POST /message`, `POST /artifact` y consulta de estado por HTTP/JSON. |
 | `ProcessWorker` | Arranca, consulta, detiene y reinicia el proceso hijo; nunca enlaza una interfaz externa. |
 | `run_experiment` / `self_check` | Repite el caso en las cuatro combinaciones y verifica resultados, errores y recuperación tras reinicio. |
+
+El segundo ejecutor reutiliza `ArtifactStore`, el contrato de mensaje, el servidor y el worker HTTP del ejemplo determinista, pero sustituye el trabajador que copiaba los campos por `ModelWorker`, que invoca un proveedor y valida su respuesta. No cambia ni reemplaza `4_comparar_canales.py`.
+
+| Función o clase del comparador Qwen/Codex | Papel en la comparación |
+|---|---|
+| `QwenClient.generate` | Envía el prompt común a `/api/chat` de Ollama en loopback y conserva respuesta y métricas disponibles. |
+| `CodexClient.generate` | Ejecuta `codex exec --json` en un workspace efímero, con sandbox de solo lectura y autenticación enlazada en solo lectura. |
+| `ModelWorker.process` | Valida el mensaje recibido, llama al proveedor y guarda salida cruda junto con la evaluación de contrato. |
+| `run_provider_case` | Recorre mensaje o artefacto en arnés común o servicio HTTP separado; registra estados y comprobaciones negativas. |
+| `WorkerProcess` | Inicia, consulta, detiene y reinicia el servicio local del worker para comprobar qué estado sobrevive. |
+| `validate_output` / `package_result` | Comprueban las cuatro claves y el resultado esperado, y forman el registro comparable por ruta. |
+| `self_check` | Repite las ocho combinaciones con respuestas simuladas; verifica prompt común, ACL, esquema y persistencia sin proveedores. |
+
+Para repetir la prueba con modelos se necesitan `qwen3.5:0.8b` ya instalado en Ollama y Codex CLI autenticado. En Linux el comparador exige al menos 3 GiB de `MemAvailable` antes de llamar a Qwen; no descarga modelos y limita Ollama a loopback. Desde la raíz de `repo/`, inicia Ollama en una terminal:
+
+```bash
+OLLAMA_MODELS="$PWD/modelos/almacen" OLLAMA_HOST=127.0.0.1:11434 ollama serve
+```
+
+En otra terminal, compila, prueba el recorrido simulado y ejecuta las ocho llamadas secuenciales:
+
+```bash
+python3 -m py_compile uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales_modelos.py
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales_modelos.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_comparar_canales_modelos.py --live
+```
+
+El `--self-check` recorre las ocho combinaciones con respuestas simuladas, verifica el hash común del prompt, persistencia, ACL y errores HTTP sin proveedores. `--live` guarda o reemplaza [`4_resultados_modelos_canales.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/4_resultados_modelos_canales.json). Codex usa workspace y `CODEX_HOME` temporales, enlaza `auth.json` en solo lectura y aplica `codex exec --json`; sus eventos JSONL permiten revisar el mensaje final y confirmar si hubo herramientas.
 
 El almacén compartido es un directorio local temporal, no una base de datos transaccional. El servicio no autentica clientes; por eso el ejemplo solo usa datos sintéticos y loopback. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) detalla comandos y límites.
 
@@ -2185,6 +2239,10 @@ El canal puede transportar el contenido de cada mensaje o señalar un estado/art
 | [LangGraph: estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Ejemplo de estado compartido entre pasos y transiciones controladas dentro de un grafo. |
 | [OpenAI: arquitectura de Agents API](https://developers.openai.com/api/docs/guides/agents-api/architecture) | Distingue arnés, entorno de ejecución y servidor de aplicación en una arquitectura gestionada. |
 | [MCP: documentación](https://modelcontextprotocol.io/introduction) | Propósito de MCP como protocolo de conexión de aplicaciones de IA con herramientas y fuentes de contexto. |
+| [OpenAI: Codex CLI](https://developers.openai.com/codex/cli) | Ejecución repetible de tareas desde la terminal mediante Codex CLI. |
+| [OpenAI: evaluar skills con Codex](https://developers.openai.com/blog/eval-skills) | Formato `--json`/JSONL de `codex exec` para guardar eventos y comprobar una ejecución. |
+| [OpenAI: Codex CLI](https://developers.openai.com/codex/cli) | Ejecución repetible de tareas desde la terminal mediante Codex CLI. |
+| [OpenAI: evaluar skills con Codex](https://developers.openai.com/blog/eval-skills) | Formato `--json`/JSONL de `codex exec` para guardar eventos y comprobar una ejecución. |
 
 ### 6.5. Construir y evaluar una colaboración
 
