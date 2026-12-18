@@ -1664,9 +1664,9 @@ Los datos enviados pueden ser texto, JSON validable, referencias a archivos, fra
 
 #### Prueba: contrato y contexto de una tarea delegada
 
-El [ejecutor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py) actúa como coordinador determinista: prepara el mensaje, llama a un analista Qwen mediante la API HTTP local de Ollama, recibe el texto de respuesta y valida algunos campos. Aquí “analista” es un rol representado por la instrucción y el modelo; la prueba no inicia un segundo agente autónomo con estado persistente, no compara dos arneses y no implementa herramientas para Qwen.
+El [ejecutor Python](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py) actúa como coordinador determinista: prepara el mensaje, llama a Qwen mediante la API HTTP local de Ollama o a Codex mediante Codex CLI, recibe el texto y aplica la misma rúbrica. Aquí “analista” es un rol representado por la instrucción y el sistema invocado; la prueba no inicia un segundo agente con memoria persistente ni evalúa comunicación autónoma entre agentes. El coordinador y la rúbrica son código Python en ambos casos.
 
-La llamada es síncrona. Python envía la petición `POST /api/chat` a `127.0.0.1:11434` y espera hasta que Ollama termina la generación. En cada condición se manda una petición nueva con dos mensajes: `system`, que contiene la regla fija de usar solo la información recibida, y `user`, que contiene el contrato seguido del contexto. Ollama devuelve un mensaje `assistant` y métricas de la petición. El programa no reenvía historial previo: `keep_alive=5m` mantiene el modelo cargado en Ollama un rato, pero no conserva la conversación como memoria del analista.
+La llamada es síncrona en los dos proveedores: el programa lanza una petición y espera a que termine antes de pasar a la siguiente condición. Con Qwen, Python envía `POST /api/chat` a `127.0.0.1:11434` y espera la respuesta. En cada caso se envían dos mensajes: `system`, con la regla fija de usar solo la información recibida, y `user`, con contrato y contexto. Ollama devuelve un mensaje `assistant` y métricas. El programa no reenvía historial previo: `keep_alive=5m` mantiene el modelo cargado un rato, pero no conserva la conversación como memoria del analista. Con Codex, el proceso Python invoca `codex exec` en una carpeta temporal vacía, entrega el encargo por `stdin` y espera su evento de mensaje final.
 
 La forma resumida de la petición es:
 
@@ -1712,11 +1712,12 @@ La respuesta del analista vuelve en `message.content` como texto. En los dos cas
 | `load_cases` | Lee `1_casos_contrato.json` y comprueba su versión de esquema y que haya tres condiciones con IDs únicos. | La entrada inválida se rechaza antes de contactar con Ollama. |
 | `build_message` | Elige el contexto común o el `context_override` de la condición y lo serializa como JSON legible. Lo concatena bajo las etiquetas `ENCARGO DEL COORDINADOR` y `CONTEXTO RECIBIDO`. | El contrato y los datos efectivos quedan visibles en cada traza; la clave de revisión no se añade al prompt. |
 | `OllamaClient.generate` | Envía `system` y `user` a `/api/chat`, con streaming desactivado y parámetros fijos. | Guarda texto, modelo informado, duración de pared, tiempos/duraciones que devuelve la API y conteos de tokens de entrada/salida. |
+| `CodexClient.generate` | Concatena el mismo texto de rol y el mensaje del coordinador, y lo pasa a `codex exec --json -`. Usa sesión efímera, carpeta temporal y sandbox `read-only`. | Extrae el mensaje final de los eventos JSONL; conserva uso informado, duración, tipos de evento y elementos completados. La traza no mostró llamadas a herramientas. |
 | `parse_json_object` | Intenta analizar la respuesta completa como un objeto JSON; no extrae ni repara JSON rodeado de prosa. | Permite separar formato parseable de respuesta libre o incompleta. |
 | `score` | Aplica comprobaciones deterministas a los dos contratos estructurados. En el contrato vago registra que la evaluación contractual no aplica. | En el caso completo verifica JSON, `ready`, IDs, responsables, fechas y claves superiores; busca los prefijos `envi` + `presupuesto` para A1 y `revis` + `borrador` para A2, y cuenta palabras con `split()` para el límite de seis. En el caso incompleto busca `A2`/`owner`, comprueba que no se asigna a A2 un nombre inventado y que A1 sigue presente. Son reglas pequeñas, no comprensión semántica general. |
-| `run` y `main` | Ejecutan una llamada por condición, guardan la petición y respuesta con la configuración en el JSON de resultados. | Para repetir, ejecuta `--self-check` y después el programa; no descarga modelos ni permite un `base-url` remoto. |
+| `run` y `main` | Ejecutan una llamada por condición y guardan petición, respuesta y configuración. `--provider ollama` ejecuta la prueba original; `--provider codex` ejecuta Codex y añade la ejecución Qwen guardada. | El modo Codex verifica que las tres peticiones de referencia Qwen contienen exactamente los contratos y contextos actuales antes de llamar al modelo. No repite llamadas Qwen. |
 
-`--self-check` utiliza un cliente falso para probar las tres condiciones, el parser, el formato de resultados y el rechazo de endpoints que no sean loopback. Pasa sin iniciar Ollama ni generar respuestas de modelo. Para la ejecución real hacen falta Python y un Ollama local con `qwen3.5:0.8b` ya disponible. El programa comprueba `/api/version` y `/api/tags` antes de enviar las tres peticiones.
+`--self-check` utiliza un cliente falso para probar las tres condiciones, el parser, el formato de resultados, la coincidencia entre casos y la referencia Qwen, y el rechazo de endpoints que no sean loopback. Pasa sin iniciar Ollama ni generar respuestas de modelo. Para Qwen hacen falta Python y Ollama local con `qwen3.5:0.8b` ya disponible; el programa comprueba `/api/version` y `/api/tags` antes de enviar las tres peticiones. Para Codex hace falta Codex CLI autenticado y acceso al modelo pedido; el programa comprueba la versión y lanza tres sesiones efímeras separadas.
 
 El cliente restringe la dirección base a HTTP en loopback (`127.0.0.1`, `localhost` o `::1`), y el modelo debe aparecer en el catálogo local de Ollama. Las peticiones contienen solamente la minuta ficticia y las instrucciones de cada caso; el programa no descarga pesos ni envía claves de evaluación. No se ofrece ninguna herramienta al modelo: la única salida que vuelve es texto.
 
@@ -1734,7 +1735,7 @@ La condición de contexto ausente incorpora un campo de salida `unresolved` para
 
 ##### Resultados de la ejecución
 
-La [traza completa](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) conserva literalmente las peticiones y respuestas, parámetros y conteos de tokens. Se ejecutó una llamada por condición con Qwen3.5:0.8b, Ollama 0.40.21 sobre CPU, temperatura 0, contexto 2048, `think=false` y máximo 192 tokens.
+La [traza Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) conserva literalmente las peticiones y respuestas, parámetros y conteos de tokens. Se ejecutó una llamada por condición con Qwen3.5:0.8b, Ollama 0.40.21 sobre CPU, temperatura 0, contexto 2048, `think=false` y máximo 192 tokens.
 
 | Condición | Tokens de entrada/salida | Duración de pared | Resultado comprobado |
 |---|---:|---:|---|
@@ -1763,6 +1764,38 @@ La salida vago no recibió una rúbrica estructurada. En ella, el modelo redact�
 
 La prueba se diseñó para ejecutarse con una carga local reducida tras una ejecución más lenta con Qwen 9B. Una respuesta por condición, un modelo pequeño y una minuta sintética dan una demostración didáctica, no un benchmark ni una tasa general de cumplimiento. Las llamadas duraron 8–28 segundos en esta configuración, pero no se deben extrapolar a otro hardware/modelo/runtime. Tampoco prueban memoria compartida, comunicación asíncrona, trabajo en segundo plano, paralelismo o interacción entre procesos: esos patrones se probarán en 6.2–6.4.
 
+##### Ejecución con Codex y comparación
+
+Para repetir los mismos casos con Codex se usa el mismo ejecutor, archivo de casos y función `score`. Desde la raíz de `repo/`, con Codex CLI instalado, autenticado y con acceso al modelo configurado:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py --provider codex --codex-model gpt-6-luna --repetitions 1
+```
+
+Esta modalidad hace una llamada independiente por condición. Lee los resultados Qwen ya guardados, verifica que contengan los mismos tres prompts y genera `1_resultados_comparacion.json`; no hace nuevas peticiones a Ollama. El CLI se ejecuta en una carpeta temporal vacía, con `--sandbox read-only`, `--ephemeral` y configuración de usuario ignorada. El texto de rol que Qwen recibe como mensaje `system` se concatena con el mensaje `user` para formar el prompt inicial de Codex. Codex conserva además su propio arnés e instrucciones, así que los casos y la evaluación son los mismos, pero la envoltura interna no es idéntica.
+
+La muestra Codex se realizó con GPT-6 Luna y Codex CLI `0.178.0-alpha.5`, esfuerzo visible `none`, y una llamada por condición. El JSON conserva respuesta literal, eventos JSONL, tipos de elementos completados, tokens que informó el turno y duración de pared. No se registró ejecución de comandos ni otra herramienta: los elementos completados fueron solamente mensajes del agente. Codex emitió avisos de configuración de aprobaciones en `stderr`; no solicitó ninguna aprobación y esos avisos no cambiaron la salida.
+
+| Condición | Qwen: checks verdaderos | Codex: checks verdaderos | Resultado observado |
+|---|---:|---:|---|
+| Contrato y contexto completos | 5/6 | 6/6 | Qwen excedió el límite de seis palabras en el resumen de A2. Codex devolvió los campos esperados y respetó el límite. |
+| Contexto incompleto | 3/5 | 5/5 | Qwen marcó A1 como incompleta y omitió su acción conocida. Codex conservó A1, señaló `A2.owner` como ausente, no inventó el nombre y pidió aclaración. |
+| Contrato vago | No puntuable | No puntuable | Ambos respondieron en prosa; no se les había dado un formato ni criterio de aceptación. Qwen añadió una referencia a documentos inexistentes en la entrada y agotó su límite de 192 tokens. Codex produjo un resumen breve que se apoya en la minuta. La comparación de utilidad es cualitativa. |
+
+En esta muestra, Codex cumplió todos los checks mecánicos aplicables a las dos condiciones con contrato. Qwen no cumplió todos. Esto describe tres respuestas sintéticas; no basta para afirmar que Codex sea generalmente mejor. La tercera condición no permite una puntuación automática y se revisa manualmente.
+
+| Condición | Qwen: tokens entrada/salida; pared | Codex: tokens entrada/salida; pared |
+|---|---|---|
+| Completa | 258 / 152; 16,423 s | 13.124 / 71; 4,867 s |
+| Contexto incompleto | 310 / 77; 8,351 s | 13.177 / 131; 6,282 s |
+| Vaga | 172 / 192; 28,297 s | 13.041 / 101; 5,158 s |
+
+No se deben leer las cifras como una prueba de velocidad o eficiencia entre modelos. Qwen corrió localmente en CPU y su primera petición incluyó unos 3,955 s de carga; Codex usó un servicio remoto. El conteo Codex corresponde al turno completo e incluye su arnés, mientras Ollama informa sus propios tokens de prompt y generación. Codex no usa aquí un límite de generación directamente equivalente a `num_predict=192`. Una llamada por condición no permite medir variabilidad.
+
+La evaluación confirma también una diferencia importante entre forma y contenido: JSON parseable no implica comprensión correcta. En el caso incompleto Qwen devolvió JSON válido y el estado `needs_clarification`, pero identificó la acción equivocada; Codex acertó el registro ausente en esta única muestra. En el caso vago no hay contrato con el que evaluar el formato, por lo que corresponde inspeccionar si la respuesta se mantiene apoyada en la evidencia.
+
+Los archivos reproducibles son el [ejecutor](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_probar_contrato.py), los [casos](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_casos_contrato.json), la [muestra Qwen](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_contrato.json) y la [comparación Qwen/Codex con respuestas y trazas](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_resultados_comparacion.json). Los avisos de Codex y las métricas quedan en el JSON para distinguir observaciones del arnés de conclusiones sobre las respuestas.
+
 ![Campos que el coordinador transmite al analista y retorno de resultado o dato ausente](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/1_Contrato_Tarea.svg)
 
 El diagrama resume qué campos lleva la delegación y qué puede volver. La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) permite ejecutarlo y analizar las tres trazas. La API y las opciones de la llamada están descritas en la [documentación de chat de Ollama](https://docs.ollama.com/api/chat).
@@ -1775,10 +1808,11 @@ El diagrama resume qué campos lleva la delegación y qué puede volver. La [gu�
 | Esperar que el agente conozca el historial o los archivos del coordinador. | Pasar el contexto pertinente o una referencia accesible y comprobable. |
 | Aceptar JSON válido como prueba de una conclusión correcta. | Validar estructura y contenido contra evidencia independiente. |
 | Copiar toda la conversación al subagente. | Filtrar el contexto por relevancia y necesidad de acceso. |
+| Comparar tokens o latencias de Ollama y Codex como si midieran lo mismo. | Informar cada métrica con su entorno, runtime y alcance; aquí las cifras son descriptivas y no directamente comparables. |
 
 #### 💡 Resumen
 
-Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una salida que el coordinador pueda revisar. El formato estructurado ayuda a comprobar forma y procedencia, pero no sustituye la verificación semántica.
+Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una salida que el coordinador pueda revisar. La prueba ejecuta los mismos casos y rúbrica con Qwen y Codex, aunque sus arneses no son idénticos. El formato estructurado ayuda a comprobar forma y procedencia, pero no sustituye la verificación semántica.
 
 #### 🔗 Contenido relacionado
 
@@ -1793,6 +1827,7 @@ Delegar bien exige una tarea acotada, contexto suficiente, límites claros y una
 |---|---|
 | [OpenAI: definición de agentes](https://developers.openai.com/api/docs/guides/agents/define-agents) | Instrucciones, modelo, herramientas y tipo de salida como partes configurables del agente. |
 | [LangGraph: diseñar estado y flujo](https://docs.langchain.com/oss/javascript/langgraph/thinking-in-graph-api) | Estado explícito compartido entre pasos y separación entre datos almacenados y prompts formateados. |
+| [OpenAI: Codex CLI](https://developers.openai.com/codex/cli) | Ejecución no interactiva con `codex exec`, sesiones efímeras, sandbox y salida de eventos JSONL. |
 | [Ollama: API de chat](https://docs.ollama.com/api/chat) | Mensajes enviados al endpoint, opciones de formato/salida y métricas de duración y tokens disponibles en la respuesta. |
 | [Ollama: modelos Qwen 3.5](https://ollama.com/library/qwen3.5) | Identifica la familia de modelos y las variantes disponibles; la ejecución registrada usa `qwen3.5:0.8b`. |
 
