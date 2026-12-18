@@ -629,7 +629,7 @@ RAG prepara evidencia externa para una petición: recupera fragmentos y los inco
 | [Ventana de contexto y gestión](Uso-de-IA-y-agentes#23-ventana-de-contexto-frente-a-contexto-gestionado) | Los fragmentos recuperados consumen parte del presupuesto de entrada. |
 | [Caché KV y compactación](Uso-de-IA-y-agentes#24-compactación-caché-de-prompts-y-caché-kv) | Cachés de ejecución, distintas del índice documental de RAG. |
 | [Acceso confinado a archivos](#33-acceso-confinado-a-archivos-y-cambios-revisables) | Contrasta búsqueda en una colección con abrir archivos conocidos. |
-| [Delegación entre agentes](Uso-de-IA-y-agentes#6-comunicación-y-delegación-entre-agentes) | Otro mecanismo para repartir recuperación y síntesis, con costes y coordinación propios. |
+| [Delegación entre agentes](#6-comunicación-y-delegación-entre-agentes) | Otro mecanismo para repartir recuperación y síntesis, con costes y coordinación propios. |
 | [Evaluación](Evaluacion-y-automatizacion#71-comparación-reproducible-de-capacidades) | Permite medir recuperación y generación por separado. |
 
 #### 📚 Fuentes
@@ -961,7 +961,7 @@ Una skill es un paquete de instrucciones para una tarea recurrente. Codex y Clau
 | Contenido | Relación |
 |---|---|
 | [Archivos de instrucciones de proyecto](#41-archivos-de-instrucciones-de-proyecto) | Distingue las instrucciones generales disponibles para el proyecto de un procedimiento activado según la tarea. |
-| [Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-disenadas-para-una-tarea) | Una skill puede explicar cómo combinar herramientas, pero no reemplaza su implementación. |
+| [Herramientas y APIs diseñadas para una tarea](#51-herramientas-y-apis-diseñadas-para-una-tarea) | Una skill puede explicar cómo combinar herramientas, pero no reemplaza su implementación. |
 | [MCP](#52-mcp-clientes-servidores-y-capacidades) | Un servidor MCP puede aportar las capacidades externas que un procedimiento enseña a utilizar. |
 
 #### 📚 Fuentes
@@ -2010,6 +2010,24 @@ El valor y la evidencia son los esperados; el campo `check` no tiene el tipo ni 
 
 El coordinador sintetiza `GO` solo si A y B devuelven un booleano correcto y verdadero y la comprobación local termina. Cualquier fallo, timeout, salida no válida o control falso conserva `HOLD`; las tareas fallidas quedan registradas y no se descarta la respuesta parcial.
 
+##### Comparación equivalente con Codex
+
+Para comparar el mismo caso con Codex se conserva el ejecutor externo en Python y se reutiliza el JSON de Qwen: no se repiten sus llamadas. Antes de ejecutar Codex, el script verifica que la referencia Qwen tiene el mismo caso, los seis prompts, el mensaje system y las respuestas esperadas de la rúbrica actual. Si alguna entrada difiere, aborta la comparación. La versión publicada queda en [`3_resultados_comparacion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_resultados_comparacion.json).
+
+Se hicieron seis llamadas independientes con Codex CLI `0.178.0-alpha.5`, dos por política, con modelo `gpt-6-luna`, esfuerzo de razonamiento `none`, sandbox `read-only` y sesiones efímeras. Cada proceso usó un directorio de trabajo temporal y un `CODEX_HOME` temporal con `auth.json` enlazado en solo lectura; el ejecutor elimina el entorno temporal al terminar y sanea las rutas locales de `stderr` antes de guardar el resultado. Como máximo se ejecutaron dos procesos a la vez para el patrón paralelo. El programa analiza los eventos `--json` en formato JSONL. No se usaron subagentes nativos de Codex: la coordinación A/B/C la controla el mismo programa Python que en la prueba de Qwen. El CLI solo recibió el contenido de cada tarea; no necesitó consultar herramientas ni modificar archivos.
+
+| Política | Tareas válidas Qwen | Tareas válidas Codex | Decisión final Codex | Ventanas observadas en el cliente Codex |
+|---|---:|---:|---|---|
+| Secuencial | 0/2 | 1/2 | `needs_review` / `HOLD` | A y B no se solapan. |
+| Segundo plano | 0/2 | 1/2 | `needs_review` / `HOLD` | A y B no se solapan; B se solapa con la comprobación local C. |
+| Paralela | 0/2 | 2/2 | `complete` / `HOLD` | Las ventanas de los procesos A y B se solapan. |
+
+En las seis tareas de ambos sistemas, el valor sustantivo y la evidencia (`E1` para A, `E2` para B) fueron correctos. La rúbrica estricta rechazó metadatos: Qwen devolvió `task_id: "1"` en sus seis respuestas y `check: true` para B; Codex escribió `task_id: "SUBTAREA A"` para A en secuencial y segundo plano, aunque en paralelo respetó `A` y `B`. Por ello Codex cumplió 4/6 tareas y Qwen 0/6. Hay una limitación del contrato que debe tenerse presente: el caso denomina las tareas A y B, pero el prompt no ordena literalmente copiar esos identificadores en `task_id`. Se mantuvo la misma rúbrica para ambos y no se reinterpretó el resultado después de observarlo; una revisión futura podría hacer esa exigencia explícita.
+
+Los tiempos totales de Codex fueron 7,077 s en secuencial, 7,844 s en segundo plano y 4,499 s en paralelo. C tardó 0,062 ms en la condición de segundo plano: el solapamiento ilustra el ciclo de ejecución, pero no supone una mejora práctica medible. La coincidencia de las ventanas A/B prueba solapamiento de procesos en el cliente, no concurrencia de inferencia en el servicio remoto. Es una sola pasada por política, no un benchmark, y los tiempos Qwen/Codex no son directamente comparables porque difieren proveedor, hardware y arnés. Codex tampoco ofrece en esta prueba un límite de generación equivalente al `num_predict=96` empleado por Ollama.
+
+La traza de Codex registró un `agent_message` por llamada y ninguna invocación de herramienta. El `stderr` incluyó avisos del CLI relacionados con el entorno temporal de ejecución no interactiva; no afectaron a las respuestas ni llevaron a acciones adicionales. El resultado guarda las trazas y los avisos con las rutas locales saneadas.
+
 ##### Cómo ejecutar y leer el código
 
 Desde la raíz de `repo/`, primero inicia Ollama con el almacén local y luego ejecuta los comandos en otra terminal:
@@ -2030,8 +2048,17 @@ El script no descarga pesos y comprueba `/api/version` y `/api/tags` antes de ll
 | `run_pattern` | Aplica el orden de cada política, realiza el trabajo local, espera/recoge resultados y registra la síntesis. |
 | `validate_output` | Comprueba JSON, booleano, valor/evidencia y metadata (`task_id`, `check`) por separado. |
 | `events` | Guarda secuencia y tiempo relativo de cada tarea, trabajo local, colección, síntesis y fin. |
+| `CodexWorker` / `parse_codex_events` | Ejecuta `codex exec --json` en procesos aislados y extrae respuesta final, eventos, uso y tiempos del CLI. |
+| `load_qwen_reference` | Verifica que el JSON Qwen guardado conserva exactamente el mismo caso, prompts y rúbrica antes de comparar. |
 
-La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) explica los comandos y las condiciones. La figura resume los tiempos y diferencia el solapamiento visto en el cliente del único slot observado en el runner.
+Para ejecutar solo el cotejo Codex se necesita Codex CLI instalado/autenticado y el JSON Qwen ya generado; Ollama no tiene que estar activo:
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_ejecutar_patrones.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_ejecutar_patrones.py --live --provider codex --codex-model gpt-6-luna --timeout 120
+```
+
+La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) explica ambas modalidades y sus condiciones. La figura existente resume los tiempos de Qwen y el solapamiento de las llamadas del cliente; no representa cómputo paralelo dentro de ninguno de los servicios.
 
 ![Línea temporal medida para las políticas secuencial, segundo plano y paralela](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/3_Linea_Temporal_Ejecucion.svg)
 
@@ -2061,6 +2088,8 @@ Una llamada con espera, un trabajo en segundo plano y el fan-out paralelo tienen
 |---|---|
 | [OpenAI: ejecución de agentes](https://developers.openai.com/api/docs/guides/agents/running-agents) | Ciclo de una ejecución, continuación, estado y flujo de herramientas/handoffs del SDK. |
 | [OpenAI: multi-agent](https://developers.openai.com/api/docs/guides/responses-multi-agent) | Mecanismos concretos para iniciar, esperar, reanudar y limitar subagentes en la Responses API. |
+| [OpenAI: Codex CLI](https://developers.openai.com/codex/cli) | Uso de Codex CLI y `codex exec` en flujos repetibles desde terminal. |
+| [OpenAI: evaluar skills con Codex](https://developers.openai.com/blog/eval-skills) | Uso de `codex exec --json` y eventos JSONL para guardar trazas y comprobar ejecuciones de forma determinista. |
 
 ### 6.4. Estado, arneses y canales de comunicación
 
