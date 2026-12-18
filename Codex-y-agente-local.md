@@ -2277,6 +2277,37 @@ Las dos condiciones repitieron exactamente la misma salida en las tres seeds. El
 
 El tiempo acumulado fue 11,839 s para el agente individual y 9,992 s para el equipo. No es una comparación limpia: la primera llamada individual incluyó 7,272 s de carga del modelo; el equipo se ejecutó con el modelo ya caliente. Son tres repeticiones de un único caso sintético, no un benchmark ni una conclusión general sobre multiagentes.
 
+##### Comparación equivalente con Codex
+
+El [comparador Codex](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_comparar_colaboracion_codex.py) reutiliza el caso, las funciones de prompt y el evaluador de `5_evaluar_colaboracion.py`. Antes de ejecutar, verifica que las tres peticiones guardadas de Qwen coinciden exactamente con el texto actual y que sus seis campos y rúbrica pertenecen al mismo caso. De este modo no vuelve a llamar a Qwen y la comparación queda emparejada con `5_resultados_colaboracion.json`.
+
+El ejecutor repite ambas condiciones tres veces: una llamada individual con E1–E3 y dos llamadas sucesivas con especialistas separados (respaldo recibe E1; integridad recibe E2 y E3). Son nueve invocaciones Codex CLI secuenciales. Python realiza el reparto, transporta los resultados y aplica la regla determinista; esto no prueba ni atribuye a Codex subagentes nativos. Cada llamada se ejecuta en sesión efímera y sandbox `read-only`. El mensaje de sistema y el mensaje de usuario que Ollama mantenía separados se concatenan en el único prompt inicial enviado a Codex por `stdin`.
+
+Desde la raíz de `repo/`, con Codex CLI autenticado y sin iniciar Ollama:
+
+```bash
+python3 -m py_compile uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_comparar_colaboracion_codex.py
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_comparar_colaboracion_codex.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_comparar_colaboracion_codex.py --live --model gpt-6-luna
+```
+
+El self-check compara prompts y rúbrica con la referencia, verifica ambas rutas aceptables y procesa un evento final simulado; no llama a Codex. El modo live crea un `CODEX_HOME` temporal y enlaza el archivo de autenticación en solo lectura. El [JSON de comparación](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_resultados_comparacion.json) conserva la referencia Qwen, el hash de esta, nueve trazas Codex, puntuaciones, eventos, tiempos y uso reportado. Los eventos observados en esta ejecución fueron únicamente `agent_message`; no se ejecutaron herramientas.
+
+##### Resultados de Codex y comparación
+
+Codex CLI `0.178.0-alpha.5`, modelo `gpt-6-luna`, esfuerzo `none`, hizo nueve llamadas secuenciales. No se fijó un límite de generación equivalente a `num_predict` de Ollama ni una seed Codex. Los resultados frente a las mismas tres repeticiones Qwen son:
+
+| Condición | Qwen: hechos correctos | Qwen: contrato válido | Codex: hechos correctos | Codex: contrato válido | Síntesis de la regla |
+|---|---:|---:|---:|---:|---|
+| Agente individual | 0/6 en cada una de 3 | 0/3 | 6/6 en cada una de 3 | 3/3 | Qwen: `NEEDS_REVIEW` 3/3; Codex: `HOLD` correcto 3/3. |
+| Dos especialistas secuenciales | 6/6 en cada una de 3 | 0/3 (fences Markdown) | 4/6 en cada una de 3 | 0/3 (salida del especialista de respaldo) | `NEEDS_REVIEW` 3/3 en ambos. |
+
+El agente individual de Codex identificó el respaldo verificado (`E1`), la ausencia del checksum actual (`E2`) y el conflicto con la nota antigua (`E3`), con formato válido en las tres rondas. En la condición de equipo, el especialista de integridad acertó sus cuatro campos en las tres llamadas; el de respaldo devolvió `backup_verified=false` y `backup_evidence_id=""`, aunque E1 afirma que la copia de S-042 se verificó correctamente. La rúbrica contó 4/6 hechos y marcó el contrato inválido. El coordinador aplicó `NEEDS_REVIEW` y no transformó ese desacuerdo en una respuesta aceptada. Qwen tuvo el patrón complementario: los seis valores semánticos fueron correctos en equipo, pero el fence Markdown de integridad violó el contrato. Por tanto, en esta muestra ninguna colaboración fue aceptada automáticamente, aunque los motivos difieren.
+
+Las salidas de cada rol se repitieron idénticas en las tres rondas para ambos proveedores. Codex reportó 37.458 tokens de entrada y 150 de salida para el agente individual; para el equipo, 74.277 de entrada y 162 de salida. Son contadores del turno de Codex CLI, que incluyen trabajo del arnés, y no equivalen a los contadores de Ollama. Los tiempos Codex fueron 12,719 s individual y 24,310 s equipo. Qwen registró 11,839 s y 9,993 s, pero no se deben comparar como rendimiento: Qwen corrió localmente en CPU, la primera condición individual incluyó la carga del modelo y los entornos reportan métricas distintas.
+
+En esta prueba, Codex resolvió las tres peticiones individuales según la rúbrica y falló de forma consistente el especialista de respaldo cuando el trabajo se dividió. Es una observación concreta para un caso artificial y una rúbrica fija, no demuestra superioridad de Codex ni que la colaboración perjudique en general: hay solo tres repeticiones del mismo ejemplo y los arneses internos no son iguales.
+
 ##### Cómo ejecutar y recorrer el código
 
 Desde la raíz de `repo/`, Python estándar y un Ollama local con Qwen3.5:0.8b ya instalado:
@@ -2296,6 +2327,7 @@ El programa no descarga modelos, solo admite Ollama en loopback y en Linux exige
 | `apply_rule` | Aplica el mismo gate a ambas condiciones; contrato inválido produce `NEEDS_REVIEW`. |
 | `run_live` | Intercala condiciones y guarda mensajes, tokens, tiempos y resultados. |
 | `--reanalyze` | Vuelve a puntuar salidas capturadas; puede leer fences para diagnóstico sin aceptarlas como formato válido. |
+| `5_comparar_colaboracion_codex.py` | Reutiliza el caso y la rúbrica, comprueba los prompts Qwen archivados, ejecuta las mismas nueve llamadas con Codex y crea el JSON comparativo sin usar herramientas del agente. |
 
 Los resultados íntegros están en [`5_resultados_colaboracion.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_resultados_colaboracion.json). La [guía del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/README.md) describe la ejecución y sus límites.
 
