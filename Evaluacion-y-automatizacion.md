@@ -89,9 +89,21 @@ Un **bucle de auto-mejora** puede significar iterar entre proponer, ejecutar, ev
 
 Los **tests con autocuración** pueden adaptar detalles frágiles de una prueba, como un selector de interfaz que cambió. No deben cambiar sin revisión la intención del test, las aserciones o el resultado esperado: aceptar automáticamente la salida nueva puede ocultar una regresión. La regla de aprendizaje será autocorregir mecanismos solo si la misma condición de aceptación sigue demostrada; si cambia el significado, detenerse para revisión humana.
 
-> TODO — Código principal: crear un registro de ejecución para las tareas fijas, que almacene configuración, criterios, resultado, intervención y fallos sin guardar secretos; calcular métricas disponibles para el modelo local y Codex.
->
-> TODO — Recurso visual principal: construir una tabla o gráfica solo con mediciones reales, separando las tres condiciones y anotando métricas que no se pudieron obtener.
+#### 🧪 Ejercicio: sintetizar evidencia sin mezclar métricas
+
+El ejercicio [1_sintetizar_evidencia.py](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/1_sintetizar_evidencia.py) lee dos comparaciones guardadas en el apartado 6. No llama a modelos ni vuelve a puntuar respuestas: resume los checks de 6.1 y los scores de tres repeticiones de 6.5, y registra el SHA-256 de cada JSON fuente. El [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/README.md) contiene requisitos, comandos y explicación de las métricas.
+
+| Caso de origen | Evidencia resumida | Lectura correcta |
+|---|---|---|
+| 6.1, contrato completo (una ejecución por sistema) | Qwen: 5/6 checks; Codex: 6/6. | Codex cumplió todos los checks explícitos de esta muestra. No estima una tasa general. |
+| 6.1, dato necesario ausente (una ejecución por sistema) | Qwen: 3/5; Codex: 5/5. | En este caso Codex conservó la acción conocida y señaló el dato ausente. |
+| 6.1, encargo vago | Ambos: no puntuable. | No se especificaron formato ni criterio de aceptación; no se inventa una rúbrica a posteriori. |
+| 6.5, ejecución individual (tres repeticiones) | Qwen: media 0/6 campos y 0/3 contratos válidos; Codex: 6/6 y 3/3. | Describe el caso sintético y el arnés de cada sistema, no una comparación general de modelos. |
+| 6.5, dos especialistas (tres repeticiones) | Qwen: media 6/6 campos, pero 0/3 contratos válidos; Codex: media 4/6 y 0/3 contratos válidos. | Acertar campos no bastó para superar validación y decisión final. La colaboración tampoco fue aceptada en estas muestras. |
+
+![Síntesis de dos comparaciones existentes con sus métricas y límites separados](figuras/uso-de-ia-y-agentes/7_Evaluacion_Limites_Y_Seguridad/1_Comparacion_Evidencia.svg)
+
+Las comparaciones usan tareas y números de llamadas distintos; se muestran por separado. 6.1 tiene una muestra por condición. 6.5 repite tres veces un único caso sintético y usa un coordinador Python; no prueba subagentes nativos de Codex. Ollama corre localmente y Codex CLI incorpora otro arnés, así que tiempos y tokens no se comparan. La tabla visual resume estos mismos resultados y no añade una puntuación agregada.
 
 #### ⚠️ Errores frecuentes
 
