@@ -93,17 +93,21 @@ Los **tests con autocuración** pueden adaptar detalles frágiles de una prueba,
 
 El ejercicio [1_sintetizar_evidencia.py](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/1_sintetizar_evidencia.py) lee dos comparaciones guardadas en el apartado 6. No llama a modelos ni vuelve a puntuar respuestas: resume los checks de 6.1 y los scores de tres repeticiones de 6.5, y registra el SHA-256 de cada JSON fuente. El [README del ejercicio](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/README.md) contiene requisitos, comandos y explicación de las métricas.
 
+La comparación principal reutiliza el caso sintético `6.5-cierre-de-respaldo-sintetico`, su evidencia y la rúbrica común de seis campos. Qwen individual y Qwen con dos especialistas se ejecutaron tres veces mediante Ollama; Codex individual se ejecutó tres veces con Codex CLI. La condición coordinada distribuye el contexto y usa más llamadas; Codex añade diferencias de modelo, runtime y arnés. La comparación observa esos sistemas completos, no el efecto aislado de una única variable.
+
 | Caso de origen | Evidencia resumida | Lectura correcta |
 |---|---|---|
-| 6.1, contrato completo (una ejecución por sistema) | Qwen: 5/6 checks; Codex: 6/6. | Codex cumplió todos los checks explícitos de esta muestra. No estima una tasa general. |
+| 6.5, Qwen local individual (n=3) | Media 0/6 campos; contrato válido 0/3; ejecución aceptada 0/3. | Línea base de respuesta individual en el caso sintético. |
+| 6.5, Qwen coordinado localmente (n=3) | Media 6/6 campos; contrato válido 0/3; ejecución aceptada 0/3. | Los especialistas acertaron los campos, pero los fences Markdown invalidaron el contrato. No se observa una mejora aceptada en esta muestra. |
+| 6.5, Codex CLI individual (n=3) | Media 6/6 campos; contrato válido 3/3; ejecución aceptada 3/3. | Resultado favorable en esta tarea concreta; no permite afirmar superioridad general. |
+| 6.5, Codex en equipo (dato suplementario, n=3) | Media 4/6 campos; contrato válido 0/3; ejecución aceptada 0/3. | Se conserva para contexto, pero no es una de las tres condiciones focales. |
+| 6.1, contrato completo (una ejecución por sistema) | Qwen: 5/6 checks; Codex: 6/6. | Estudio separado; no se mezcla con la métrica de seis campos de 6.5. |
 | 6.1, dato necesario ausente (una ejecución por sistema) | Qwen: 3/5; Codex: 5/5. | En este caso Codex conservó la acción conocida y señaló el dato ausente. |
 | 6.1, encargo vago | Ambos: no puntuable. | No se especificaron formato ni criterio de aceptación; no se inventa una rúbrica a posteriori. |
-| 6.5, ejecución individual (tres repeticiones) | Qwen: media 0/6 campos y 0/3 contratos válidos; Codex: 6/6 y 3/3. | Describe el caso sintético y el arnés de cada sistema, no una comparación general de modelos. |
-| 6.5, dos especialistas (tres repeticiones) | Qwen: media 6/6 campos, pero 0/3 contratos válidos; Codex: media 4/6 y 0/3 contratos válidos. | Acertar campos no bastó para superar validación y decisión final. La colaboración tampoco fue aceptada en estas muestras. |
 
 ![Síntesis de dos comparaciones existentes con sus métricas y límites separados](figuras/uso-de-ia-y-agentes/7_Evaluacion_Limites_Y_Seguridad/1_Comparacion_Evidencia.svg)
 
-Las comparaciones usan tareas y números de llamadas distintos; se muestran por separado. 6.1 tiene una muestra por condición. 6.5 repite tres veces un único caso sintético y usa un coordinador Python; no prueba subagentes nativos de Codex. Ollama corre localmente y Codex CLI incorpora otro arnés, así que tiempos y tokens no se comparan. La tabla visual resume estos mismos resultados y no añade una puntuación agregada.
+6.5 constituye la comparación focal porque mantiene caso, evidencia y rúbrica entre sus tres condiciones principales. Son tres repeticiones de un único caso sintético: no estiman rendimiento general. La coordinación la hizo un orquestador Python; no se probaron subagentes nativos de Codex. 6.1 queda como ejemplo separado de checks explícitos y no puntuabilidad. Ollama corre localmente y Codex CLI incorpora otro arnés, así que tiempos y tokens no se comparan. La tabla visual conserva las mismas limitaciones y no añade una puntuación agregada.
 
 #### ⚠️ Errores frecuentes
 
