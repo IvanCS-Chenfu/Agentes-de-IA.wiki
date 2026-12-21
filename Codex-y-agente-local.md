@@ -2335,6 +2335,38 @@ Los resultados íntegros están en [`5_resultados_colaboracion.json`](https://gi
 
 ![Flujo de agente individual y de dos especialistas secuenciales con una rúbrica y regla de decisión compartidas](https://raw.githubusercontent.com/wiki/IvanCS-Chenfu/Agentes-de-IA/figuras/uso-de-ia-y-agentes/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_Individual_Vs_Colaboracion.svg)
 
+##### Prueba cruzada: un agente Codex y otro Qwen
+
+La prueba adicional reutiliza el caso sintético FARO y la misma rúbrica, pero ahora el especialista de un proveedor recibe una tarea delegada por el coordinador del otro. El [ejecutor cruzado](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_probar_comunicacion_cruzada.py) conserva cada petición y respuesta en el [JSON de resultados](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_resultados_comunicacion_cruzada.json).
+
+Los dos sentidos usan canales distintos, porque cada runtime expone mecanismos diferentes:
+
+| Sentido | Secuencia de mensajes y llamadas |
+|---|---|
+| Codex → Qwen → Codex | Codex recibe E1 y devuelve al mediador un JSON de delegación con destinatario `qwen_integrity`, fuentes E2/E3, campos requeridos y pregunta. Python valida esos campos y pasa la delegación más E2/E3 a Qwen. Una segunda llamada de Codex recibe su entrada original, la delegación y la respuesta literal Qwen para preparar el resultado final. Python evalúa los seis campos. |
+| Qwen → Codex → Qwen | Qwen recibe E1 y emite una tool call de Ollama `consultar_codex_integridad`. Python valida el nombre e ID de caso y llama a Codex con E2/E3. Después añade la respuesta de Codex a la conversación como resultado de herramienta y solicita a Qwen una síntesis final. |
+
+Así, Python media el primer sentido mediante dos turnos Codex; el segundo usa una llamada de herramienta real de Ollama y un proceso Codex como destino. La prueba no usa MCP, no conecta directamente los procesos y no afirma que Codex tenga un subagente o una herramienta Qwen nativos. Los mensajes de los proveedores viajan por el arnés; el coordinador no comparte automáticamente todo su contexto con el especialista. En Codex → Qwen, el coordinador solo recibió E1 y el mensaje de Qwen incluyó E2/E3. En Qwen → Codex ocurre el reparto equivalente: E1 para Qwen coordinador y E2/E3 para Codex especialista.
+
+Se hicieron tres repeticiones por dirección en orden alternado: nueve llamadas Codex y nueve llamadas Qwen en total. Ollama 0.40.21 ejecutó Qwen3.5:0.8b en CPU, temperatura 0, contexto 2048 y máximo de 160 tokens por llamada. Codex CLI 0.178.0-alpha.5 usó GPT-6 Luna, esfuerzo `none`, sesiones efímeras y sandbox `read-only`. Qwen estaba instalado previamente; el ejecutor no descarga modelos. Tras la prueba se detuvo Ollama.
+
+| Dirección | Transferencia | Calidad y formato finales | Decisión |
+|---|---|---|---|
+| Codex → Qwen → Codex | Las 3 delegaciones Codex cumplieron el esquema y el límite de fuentes. Qwen contestó las 3 veces, pero usó fences Markdown, puso `null` como ID del checksum actual y confundió el ID de evidencia antigua. | Codex obtuvo 4/6, 5/6 y 4/6 hechos correctos. Ninguna salida final cumplió el contrato. | `NEEDS_REVIEW` 3/3. |
+| Qwen → Codex → Qwen | Las 3 respuestas iniciales de Qwen hicieron exactamente una tool call válida. Codex devolvió correctamente los 4 campos de integridad; el mediador los incorporó como resultado de herramienta. | Las 3 síntesis tuvieron 5/6 hechos correctos. Qwen marcó como falso el respaldo aunque E1 lo verifica y envolvió el JSON en fences Markdown. | `NEEDS_REVIEW` 3/3. |
+
+El control negativo con una respuesta no JSON también produjo `NEEDS_REVIEW`. El experimento demuestra que el mediador pudo hacer llegar el encargo y la respuesta entre modelos en las seis rondas; no demuestra que esa colaboración garantice una salida correcta. El rechazo de formato evitó aceptar las síntesis. Los resultados describen un solo caso sintético y tres repeticiones; los prompts, pasos y arneses de cada sentido difieren, así que no permiten atribuir causalidad ni afirmar que un proveedor sea superior. Los tiempos y contadores de Ollama y Codex tampoco son comparables.
+
+Para reproducirlo desde la raíz de `repo/`, con Codex CLI autenticado y Qwen3.5:0.8b ya instalado:
+
+```bash
+python3 -m py_compile uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_probar_comunicacion_cruzada.py
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_probar_comunicacion_cruzada.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/6_Comunicacion_Y_Delegacion_Entre_Agentes/5_probar_comunicacion_cruzada.py --live --repetitions 3
+```
+
+Inicia Ollama en loopback con `OLLAMA_MODELS="$PWD/modelos/almacen" OLLAMA_HOST=127.0.0.1:11434 ollama serve`. El ejecutor verifica que el modelo ya esté instalado y, en Linux, requiere 3 GiB de memoria disponible. Las respuestas crudas, el JSON de delegación, la tool call, las trazas Codex, tiempos y puntuaciones están en el archivo enlazado.
+
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
