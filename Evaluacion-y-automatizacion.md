@@ -268,8 +268,6 @@ El hook lee la versión staged de `resultado_agente.json` y la pasa a `3_validar
 
 El archivo [`7-3-agente-seguro.yml`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/.github/workflows/7-3-agente-seguro.yml) se activa solo mediante `workflow_dispatch`. Concede `contents: read`, agrupa ejecuciones concurrentes sin cancelar la anterior, limita el job a diez minutos, ejecuta el Codex Action con `:read-only`, valida la respuesta estructurada y carga un artefacto con retención de siete días. El job necesita `OPENAI_API_KEY` como secreto de Actions. No se modificó la configuración de secretos ni se ejecutó el workflow remoto; las pruebas de comportamiento de Codex de esta sección son las dos invocaciones locales.
 
-El guion para grabar las dos rutas locales, el hook y la revisión del workflow está en [3_guion_video.md](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/3_guion_video.md). El vídeo sigue pendiente de grabación por el usuario.
-
 #### ⚠️ Errores frecuentes
 
 | Error frecuente | Cómo corregirlo |
