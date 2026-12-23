@@ -337,11 +337,34 @@ Las evaluaciones offline y conjuntos de regresión comprueban una versión antes
 
 La telemetría puede capturar prompts, documentos recuperados, salidas, identificadores o secretos. Registrar todo es inseguro y caro; definir minimización, redacción, acceso, retención y muestreo antes de activar trazas detalladas. Un hash/ID de configuración puede permitir identificar la versión sin guardar texto sensible.
 
-> TODO — Código principal: instrumentar el arnés local con spans para routing, recuperación, modelo y tool calls; registrar duración, resultado y tokens si están disponibles, eliminar datos sensibles y simular timeout/herramienta caída para observar fallback y límites de reintento.
->
-> TODO — Recurso visual principal: traza distribuida de una petición con etapas, tiempos, estado de cola, señales de calidad/costo y un punto de rollback.
->
-> TODO — Tabla/ejercicio: asociar un síntoma observado a una métrica, hipótesis, mitigación, criterio de rollback y dato que no debe registrarse.
+#### 🧪 Ejemplo integrado: instrumentar y recuperar una petición sintética
+
+El ejercicio registra una cadena de routing, recuperación, etapa de modelo y herramienta. Cada span conserva un `trace_id`, su padre, estado, duración local y atributos permitidos. El JSON funciona como registro estructurado de la demostración; no implementa OTLP ni exporta telemetría a un backend. Los nombres se inspiran en el modelo de trazas y spans de OpenTelemetry; las convenciones GenAI también advierten que entradas, salidas, consultas y argumentos de herramientas pueden contener datos sensibles.
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/4_observar_fallos_controlados.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/4_observar_fallos_controlados.py --scenario all
+```
+
+El self-check verifica la ruta normal, el timeout y la caída persistente de la herramienta, la recuperación vacía, el límite de intentos, el uso de fallback/abstención, la jerarquía de spans y la redacción del marcador ficticio. La ejecución completa guarda los spans y métricas en [`4_resultados_observabilidad.json`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/4_resultados_observabilidad.json).
+
+| Escenario sintético | Estado | Intentos / reintentos | Resultado y señal |
+|---|---|---:|---|
+| `healthy` | `ok` | 1 / 0 | Completa ruta y respuesta. |
+| `model-timeout` | `degraded` | 2 / 1 | Agota intentos del modelo simulado, activa fallback y alerta. |
+| `tool-timeout` | `degraded` | 2 / 1 | Agota el límite, activa fallback y señal de timeout persistente. |
+| `tool-down` | `degraded` | 2 / 1 | Agota el límite, activa fallback y señal de dependencia caída. |
+| `retrieval-empty` | `abstained` | 0 / 0 | No visita la etapa de modelo ni la herramienta. |
+
+| Señal observada | Hipótesis en este fixture | Respuesta prevista |
+|---|---|---|
+| Dos spans de modelo o herramienta con error y un reintento | Timeout o dependencia caída persiste tras el primer intento. | Detener llamadas adicionales, activar fallback y emitir la alerta correspondiente. |
+| `result_count=0`, estado `abstained` y cero visitas a modelo/herramienta | La recuperación no aportó evidencia suficiente. | Abstenerse y señalar recuperación vacía; no improvisar una respuesta. |
+| El marcador sensible no aparece y `redactions` es mayor que cero | El filtro por nombre de campo ocultó el valor sintético. | Mantener el contenido fuera de logs y revisar la política para cada fuente real. |
+
+![Traza de una petición, ramas de fallo, fallback, abstención y señales de observabilidad](https://raw.githubusercontent.com/IvanCS-Chenfu/Agentes-de-IA/main/uso-de-ia-y-agentes/Figuras/7_Evaluacion_Limites_Y_Seguridad/4_Traza_Operativa.svg)
+
+La simulación no llama a modelo, RAG ni herramientas reales. Los tiempos miden únicamente el código local inmediato; no describen latencia de servicio ni capacidad. El campo de uso de tokens queda `null`, no se inventa una estimación. La redacción por nombre de campo sirve como demostración y no sustituye un diseño de privacidad para producción. La figura presenta la ruta y los controles, no resultados de rendimiento.
 
 #### ⚠️ Errores frecuentes
 
@@ -372,7 +395,8 @@ Operar un sistema LLM requiere trazas, métricas y logs seguros que conecten cad
 
 | Fuente | Concepto respaldado |
 |---|---|
-| [OpenTelemetry: convenciones GenAI](https://opentelemetry.io/docs/specs/semconv/gen-ai/) | Atributos y señales semánticas para observabilidad de operaciones de IA generativa. |
+| [OpenTelemetry: trazas y spans](https://opentelemetry.io/docs/concepts/signals/traces/) | Correlación por `trace_id`, jerarquía de spans y registro de unidades de trabajo. |
+| [OpenTelemetry: atributos GenAI](https://opentelemetry.io/docs/specs/semconv/registry/attributes/gen-ai/) | Convenciones para etapas GenAI y advertencias de privacidad en entradas, salidas, consultas y argumentos/resultados de herramientas. |
 | [vLLM: métricas de producción](https://docs.vllm.ai/en/stable/design/metrics/) | Endpoint de métricas para observar el motor de inferencia y planificar capacidad. |
 | [Google SRE: manejo de sobrecarga](https://sre.google/sre-book/handling-overload/) | Sobrecarga, colas, control de admisión y backpressure en servicios. |
 | [Google SRE: canarying releases](https://sre.google/workbook/canarying-releases/) | Despliegue gradual y comparación de comportamiento antes de extender una versión. |
