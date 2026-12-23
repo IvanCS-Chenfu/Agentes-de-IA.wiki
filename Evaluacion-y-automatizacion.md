@@ -258,6 +258,8 @@ python3 uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/3_ejecut
 
 `3_resultados_automatizacion.json` guarda los eventos JSONL, la respuesta final, duración, código de salida, hashes, tipos de evento y comprobaciones del hook. En Codex CLI 0.180.0-alpha.5.1, la traza contiene un wrapper `tool_call/exec` y una ejecución de comando de solo lectura por llamada; el evento detallado muestra qué se leyó. Los valores de latencia no se comparan como rendimiento: son solo dos invocaciones.
 
+El self-check añade dos controles negativos del paso de aceptación: JSON malformado con salida de proceso 0, y JSON correcto con código de salida 7. El primero es rechazado por el validador real (`exit 1`); el segundo también queda rechazado porque un proceso fallido no se considera una ejecución aceptable. En ninguno se permite publicar el artefacto como resultado válido. Son fallos sintéticos de la compuerta local; no simulan una caída real del modelo ni ejecutan GitHub Actions.
+
 #### 🪝 Hook `pre-commit`
 
 El hook lee la versión staged de `resultado_agente.json` y la pasa a `3_validar_artefacto.py`. El self-check crea un repositorio temporal, deja pasar un artefacto válido y confirma que Git aborta el commit de uno inválido. El hook no invoca al agente ni escribe fuera de ese repositorio temporal. Git permite omitir un hook local con `--no-verify`; por eso se usa como control de flujo del ejemplo y no como una frontera de seguridad obligatoria.
