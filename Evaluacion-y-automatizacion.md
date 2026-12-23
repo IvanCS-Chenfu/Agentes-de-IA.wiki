@@ -219,17 +219,54 @@ Una tarea de agente puede ejecutarse por una persona en una interfaz interactiva
 
 Un **cronjob** es una entrada de un planificador que lanza un comando según un horario. No es un agente autónomo por sí mismo: puede iniciar una ejecución no interactiva y pasarle una tarea acotada. La configuración debe evitar ejecuciones solapadas, controlar duración y recursos, usar rutas y credenciales limitadas, registrar resultados y notificar fallos. El nombre “cronjob” suele usarse informalmente para tareas programadas, aunque Windows y otros entornos tienen planificadores distintos.
 
-Los **hooks** son funciones o comandos que un arnés ejecuta en puntos definidos de su ciclo de vida, como antes o después de una acción. Pueden validar o registrar una operación, pero introducen también código ejecutable que debe revisarse y limitarse. No todos los agentes tienen hooks ni comparten los mismos eventos: comprobaremos la documentación de la implementación concreta. En Codex, la documentación de plugins describe hooks de ciclo de vida y requisitos de confianza.
+Los **hooks** son comandos conectados a eventos concretos. Git `pre-commit` corre antes de crear un commit y puede detenerlo si termina con error. En Codex también existen hooks de ciclo de vida propios del runtime; sus eventos y revisión de confianza son distintos. La prueba usa un hook de Git para validar un artefacto staged, no instala hooks dentro de Codex.
 
 Un **agente en CI/CD** se invoca desde una pipeline de integración o despliegue, por ejemplo para analizar un cambio, proponer una reparación o resumir una prueba fallida. La pipeline puede suministrar un contexto reproducible y pruebas automáticas, pero una credencial de CI puede tener acceso amplio al repositorio o a despliegues. Se emplean permisos mínimos, secretos protegidos, límites de tiempo/coste, artefactos revisables y aprobaciones humanas antes de cambios con impacto externo.
 
-La automatización puede enlazar varios conceptos de la imagen: un scheduler o evento inicia `codex exec` u otra CLI no interactiva; los hooks añaden validaciones a puntos concretos; la pipeline recoge el estado y los logs; y una persona revisa resultados y cambios. Cada paso debe poder detenerse cuando falte evidencia o aparezca una acción fuera del alcance.
+La automatización enlaza varios componentes: un disparador inicia una CLI no interactiva; una validación comprueba el resultado; la pipeline conserva registros y artefactos; una persona revisa antes de permitir cambios externos.
 
-> TODO — Código principal: crear una tarea local inocua invocada manualmente y luego por un planificador; guardar entrada, código de salida, duración y resultado en un directorio de prueba. Añadir una comprobación previa/posterior que ejemplifique un hook sin permitir escritura fuera del workspace.
->
-> TODO — Recurso visual principal: diagramar evento o cronjob → ejecución headless → agente con permisos acotados → pruebas → artefactos/logs → aprobación; marcar los puntos de fallo y parada.
->
-> TODO — Vídeo principal: el usuario muestra una pipeline de prueba que ejecuta una tarea inofensiva, conserva sus artefactos y se detiene antes de cualquier cambio externo.
+```mermaid
+flowchart LR
+    M["Invocación manual"] --> L["codex exec local\nread-only"]
+    S["Planificador de una ejecución"] --> L
+    D["workflow_dispatch"] --> A["Codex GitHub Action\nread-only"]
+    L --> V["Validar salida\ny conservar JSONL"]
+    A --> V
+    H["Git pre-commit"] --> V2["Validar el JSON staged"]
+    V2 --> C["Commit permitido\no abortado"]
+    V --> R["Artefacto revisable"]
+    R --> P["Aprobación humana\nantes de efectos externos"]
+```
+
+#### 🧪 Ejemplo: tarea sintética en dos rutas
+
+El registro `AGT-PRUEBA-731` contiene estado y referencia ficticios. El mismo prompt y esquema JSON se ejecutan manualmente y mediante `sched`, que programa una única llamada un segundo después dentro del proceso. Codex recibe solo un workspace temporal, guarda la respuesta y la traza fuera de ese workspace, y se inicia con sandbox `read-only` y sin memoria de sesiones anteriores.
+
+```bash
+python3 uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/3_ejecutar_agente_automatizado.py --self-check
+python3 uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/3_ejecutar_agente_automatizado.py --mode all --delay-seconds 1
+```
+
+| Observación local | Manual | Programada | Lectura |
+|---|---:|---:|---|
+| Código de salida | 0 | 0 | Ambas invocaciones terminaron normalmente. |
+| JSON validado | sí | sí | `estado=en revisión`, `referencia=AGT-PRUEBA-731`. |
+| Lectura local en JSONL | 1 | 1 | Un comando de lectura completado con código 0 por ruta. |
+| Eventos de cambio de archivo | 0 | 0 | La traza no registra `file_change`. |
+| Hash del workspace | igual antes/después | igual antes/después | El workspace temporal no cambió. |
+| Duración registrada | 8,927 s | 8,919 s | Se conserva como dato de estas dos corridas, no como benchmark. |
+
+`3_resultados_automatizacion.json` guarda los eventos JSONL, la respuesta final, duración, código de salida, hashes, tipos de evento y comprobaciones del hook. En Codex CLI 0.180.0-alpha.5.1, la traza contiene un wrapper `tool_call/exec` y una ejecución de comando de solo lectura por llamada; el evento detallado muestra qué se leyó. Los valores de latencia no se comparan como rendimiento: son solo dos invocaciones.
+
+#### 🪝 Hook `pre-commit`
+
+El hook lee la versión staged de `resultado_agente.json` y la pasa a `3_validar_artefacto.py`. El self-check crea un repositorio temporal, deja pasar un artefacto válido y confirma que Git aborta el commit de uno inválido. El hook no invoca al agente ni escribe fuera de ese repositorio temporal. Git permite omitir un hook local con `--no-verify`; por eso se usa como control de flujo del ejemplo y no como una frontera de seguridad obligatoria.
+
+#### ⚙️ Workflow de CI
+
+El archivo [`7-3-agente-seguro.yml`](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/.github/workflows/7-3-agente-seguro.yml) se activa solo mediante `workflow_dispatch`. Concede `contents: read`, agrupa ejecuciones concurrentes sin cancelar la anterior, limita el job a diez minutos, ejecuta el Codex Action con `:read-only`, valida la respuesta estructurada y carga un artefacto con retención de siete días. El job necesita `OPENAI_API_KEY` como secreto de Actions. No se modificó la configuración de secretos ni se ejecutó el workflow remoto; las pruebas de comportamiento de Codex de esta sección son las dos invocaciones locales.
+
+El guion para grabar las dos rutas locales, el hook y la revisión del workflow está en [3_guion_video.md](https://github.com/IvanCS-Chenfu/Agentes-de-IA/blob/main/uso-de-ia-y-agentes/Ejercicios/7_Evaluacion_Limites_Y_Seguridad/3_guion_video.md). El vídeo sigue pendiente de grabación por el usuario.
 
 #### ⚠️ Errores frecuentes
 
@@ -243,7 +280,7 @@ La automatización puede enlazar varios conceptos de la imagen: un scheduler o e
 
 #### 💡 Resumen
 
-Cronjobs y pipelines inician ejecuciones; la CLI permite configurarlas; headless describe una modalidad sin interacción continua; hooks conectan validaciones a eventos del arnés. La automatización solo es confiable si tiene permisos mínimos, observabilidad, límites y una parada segura.
+Un disparador inicia una tarea; no decide por sí solo sus permisos ni sus efectos. La demostración registra la misma lectura manual y programada, valida resultados con un hook y deja un workflow CI manual y acotado. El scheduler de Python es de una ejecución dentro del proceso: no reemplaza un servicio persistente como cron o systemd. La pipeline remota requiere un secreto y todavía no se ha ejecutado.
 
 #### 🔗 Contenido relacionado
 
@@ -252,14 +289,20 @@ Cronjobs y pipelines inician ejecuciones; la CLI permite configurarlas; headless
 | [Terminal, permisos y supervisión](Codex-y-agente-local#34-terminal-permisos-y-supervisión) | Explica los procesos y efectos que una ejecución automática puede invocar. |
 | [MCP y capacidades](Codex-y-agente-local#52-mcp-clientes-servidores-y-capacidades) | Aplica controles a conexiones externas que un job podría utilizar. |
 | [Evaluación reproducible](#71-comparación-reproducible-de-capacidades) | Define qué pruebas y evidencia debe conservar la pipeline. |
+| [Privacidad y límites de acción](#72-privacidad-contenido-hostil-y-límites-de-acción) | Recuerda que los datos de entrada y las herramientas siguen necesitando controles de confianza. |
 
 #### 📚 Fuentes
 
 | Fuente | Concepto respaldado |
 |---|---|
 | [Codex as a platform](https://developers.openai.com/blog/codex-as-a-platform) | `codex exec` para tareas no interactivas y componentes para integraciones programáticas. |
-| [OpenAI Plugins: lifecycle hooks](https://developers.openai.com/plugins/concepts/plugins) | Hooks ejecutados en puntos configurados del runtime Codex y requisitos específicos de superficie/entorno. |
+| [OpenAI Codex GitHub Action](https://github.com/openai/codex-action#readme) | Invocación de Codex desde Actions, secreto de API y perfiles de permisos. |
+| [Codex plugins y hooks](https://developers.openai.com/plugins/concepts/plugins) | Hooks de ciclo de vida y necesidad de disponer del script en el entorno de ejecución. |
 | [Linux man-pages: `crontab(5)`](https://man7.org/linux/man-pages/man5/crontab.5.html) | Sintaxis y ejecución temporal de comandos mediante cron en sistemas compatibles. |
+| [Python `sched`](https://docs.python.org/3/library/sched.html) | Scheduler general de eventos de una ejecución dentro del proceso. |
+| [Git hooks](https://git-scm.com/docs/githooks) | Momento de `pre-commit` y aborto del commit cuando el hook devuelve un estado distinto de cero. |
+| [GitHub Actions: workflow syntax](https://docs.github.com/en/actions/reference/workflows-and-actions/workflow-syntax) | Evento manual, permisos y concurrencia declarados por el workflow. |
+| [GitHub Actions: workflow artifacts](https://docs.github.com/en/actions/concepts/workflows-and-actions/workflow-artifacts) | Conservación y descarga de resultados producidos por una ejecución. |
 | [GitHub Actions: security hardening](https://docs.github.com/en/actions/security-for-github-actions/security-guides/security-hardening-for-github-actions) | Protección de secretos y reducción de permisos en flujos CI/CD. |
 
 ### 7.4. Observabilidad, fiabilidad y operación en producción
