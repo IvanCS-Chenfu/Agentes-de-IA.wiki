@@ -107,6 +107,8 @@ El modelo de trabajo se eligió en 1.3: Qwen3.5 9B con Ollama, probado en el equ
 
   - [7.3. Automatización, hooks y agentes en CI/CD](Evaluacion-y-automatizacion#73-automatización-hooks-y-agentes-en-cicd)
 
+  - [7.4. Observabilidad, fiabilidad y operación en producción](Evaluacion-y-automatizacion#74-observabilidad-fiabilidad-y-operación-en-producción)
+
 - [Trabajo Final — Construir y evaluar un agente local por etapas](Evaluacion-y-automatizacion#trabajo-final--construir-y-evaluar-un-agente-local-por-etapas)
 
 ## 🧭 Mapa del tema
